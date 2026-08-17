@@ -289,6 +289,10 @@ export function applyThreadDetailEvent(
         ...(event.payload.attachments !== undefined
           ? { attachments: event.payload.attachments }
           : {}),
+        ...(event.payload.origin !== undefined ? { origin: event.payload.origin } : {}),
+        ...(event.payload.threadCompletion !== undefined
+          ? { threadCompletion: event.payload.threadCompletion }
+          : {}),
         turnId: event.payload.turnId,
         streaming: event.payload.streaming,
         createdAt: event.payload.createdAt,
@@ -312,6 +316,10 @@ export function applyThreadDetailEvent(
                   ...(message.streaming ? {} : { updatedAt: message.updatedAt }),
                   ...(message.attachments !== undefined
                     ? { attachments: message.attachments }
+                    : {}),
+                  ...(message.origin !== undefined ? { origin: message.origin } : {}),
+                  ...(message.threadCompletion !== undefined
+                    ? { threadCompletion: message.threadCompletion }
                     : {}),
                 },
           )
@@ -373,6 +381,9 @@ export function applyThreadDetailEvent(
           messages,
           checkpoints,
           latestTurn,
+          ...(event.payload.threadCompletion !== undefined
+            ? { latestThreadCompletionAt: event.payload.threadCompletion.completedAt }
+            : {}),
           updatedAt: event.occurredAt,
         },
       };

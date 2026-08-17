@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  PreviewAutomationUnavailableError,
+  McpCapabilityUnavailableError,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -25,7 +25,7 @@ it.effect("reports the scoped credential context when preview capability is unav
       Effect.flip,
     );
 
-    expect(error).toBeInstanceOf(PreviewAutomationUnavailableError);
+    expect(error).toBeInstanceOf(McpCapabilityUnavailableError);
     expect(error).toMatchObject({
       capability: "preview",
       environmentId: invocation.environmentId,

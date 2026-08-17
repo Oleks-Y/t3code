@@ -1147,6 +1147,23 @@ describe("resolveThreadStatusPill", () => {
       }),
     ).toMatchObject({ label: "Completed", pulse: false });
   });
+
+  it("shows a child result before the ordinary completed state", () => {
+    expect(
+      resolveThreadStatusPill({
+        thread: {
+          ...baseThread,
+          latestThreadCompletionAt: "2026-03-09T10:06:00.000Z",
+          lastVisitedAt: "2026-03-09T10:04:00.000Z",
+          session: {
+            ...baseThread.session,
+            status: "ready",
+            activeTurnId: null,
+          },
+        },
+      }),
+    ).toMatchObject({ label: "Result", pulse: false });
+  });
 });
 
 describe("resolveThreadRowClassName", () => {

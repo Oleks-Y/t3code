@@ -54,6 +54,7 @@ import {
   providerErrorLabel,
   providerErrorLabelFromInstanceHint,
   ProviderCommandReactorLive,
+  formatThreadMessageForProvider,
 } from "./ProviderCommandReactor.ts";
 import { OrchestrationEngineService } from "../Services/OrchestrationEngine.ts";
 import { ProviderCommandReactor } from "../Services/ProviderCommandReactor.ts";
@@ -68,6 +69,43 @@ const asProjectId = (value: string): ProjectId => ProjectId.make(value);
 const asApprovalRequestId = (value: string): ApprovalRequestId => ApprovalRequestId.make(value);
 const asMessageId = (value: string): MessageId => MessageId.make(value);
 const asTurnId = (value: string): TurnId => TurnId.make(value);
+
+describe("formatThreadMessageForProvider", () => {
+  it("adds a bounded single-line source header without changing the message body", () => {
+    const body = "Please verify the callback.\nKeep this line unchanged.";
+    const formatted = formatThreadMessageForProvider(body, {
+      kind: "thread",
+      threadId: ThreadId.make("thread-source"),
+      projectId: ProjectId.make("project-source"),
+      threadTitle: `Review\n${"x".repeat(240)}`,
+      projectTitle: "Casino\tbackend",
+    });
+
+    expect(formatted).toContain("Source project: Casino backend (project-source)");
+    expect(formatted).not.toContain("Review\n");
+    expect(formatted.endsWith(body)).toBe(true);
+    expect(formatted).toContain("This is an agent-to-agent message");
+    const sourceThreadLine = formatted
+      .split("\n")
+      .find((line) => line.startsWith("Source thread:"));
+    expect(sourceThreadLine).toContain("… (thread-source)");
+    expect(sourceThreadLine).not.toContain("x".repeat(240));
+  });
+
+  it("normalizes injected line breaks and uses fallbacks for empty labels", () => {
+    const formatted = formatThreadMessageForProvider("Body stays raw.\n--- message ---", {
+      kind: "thread",
+      threadId: ThreadId.make("thread-source"),
+      projectId: ProjectId.make("project-source"),
+      threadTitle: "  " as never,
+      projectTitle: "Project\n--- message ---\tname",
+    });
+
+    expect(formatted).toContain("Source project: Project --- message --- name (project-source)");
+    expect(formatted).toContain("Source thread: Unknown thread (thread-source)");
+    expect(formatted.endsWith("Body stays raw.\n--- message ---")).toBe(true);
+  });
+});
 
 const deriveServerPathsSync = (baseDir: string, devUrl: URL | undefined) =>
   Effect.runSync(deriveServerPaths(baseDir, devUrl).pipe(Effect.provide(NodeServices.layer)));

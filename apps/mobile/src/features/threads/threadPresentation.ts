@@ -13,6 +13,7 @@ export type ThreadStatusKind =
   | "working"
   | "connecting"
   | "error"
+  | "result"
   | "plan-ready";
 
 export interface ThreadStatusPresentation extends StatusTone {
@@ -121,6 +122,23 @@ export function resolveThreadStatus(
       textClassName: "text-violet-700 dark:text-violet-300",
       iconColor: "#bf5af2",
       iconBackground: "rgba(191,90,242,0.22)",
+      pulse: false,
+    };
+  }
+
+  const completionAt = Date.parse(thread.latestThreadCompletionAt ?? "");
+  const lastUserMessageAt = Date.parse(thread.latestUserMessageAt ?? "");
+  if (
+    Number.isFinite(completionAt) &&
+    (!Number.isFinite(lastUserMessageAt) || completionAt > lastUserMessageAt)
+  ) {
+    return {
+      kind: "result",
+      label: "Result",
+      pillClassName: "bg-emerald-500/12 dark:bg-emerald-500/16",
+      textClassName: "text-emerald-700 dark:text-emerald-300",
+      iconColor: "#10b981",
+      iconBackground: "rgba(16,185,129,0.22)",
       pulse: false,
     };
   }

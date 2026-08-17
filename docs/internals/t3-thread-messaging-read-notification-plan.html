@@ -1,0 +1,2598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>T3 Code Thread Read and Completion Notification Plan</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@400;600&amp;family=Inter:wght@400;600;700&amp;family=JetBrains+Mono&amp;display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("html-docs-theme");
+          if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      /* html-docs — design system stylesheet
+ * Light (warm cream paper) + Dark (warm aged-paper-at-night)
+ * Themed via [data-theme="light|dark"] on <html>. Defaults to system preference.
+ */
+
+      :root,
+      html[data-theme="light"] {
+        --surface: #f5ecd7;
+        --surface-raised: #faf3e0;
+        --surface-sunken: #ebe0c4;
+        --ink: #2b2620;
+        --ink-muted: #6f6354;
+        --rule: #d9cfb8;
+
+        --blue: #2c5f8d;
+        --blue-soft: #cfdcea;
+        --orange: #c96a2c;
+        --orange-soft: #f1d9c2;
+        --success: #5a7a3a;
+        --success-soft: #dde6cf;
+        --danger: #a83232;
+        --danger-soft: #efcfcf;
+
+        /* syntax highlighting */
+        --hl-keyword: #2c5f8d;
+        --hl-string: #5a7a3a;
+        --hl-number: #c96a2c;
+        --hl-comment: #8a7e6a;
+        --hl-function: #c96a2c;
+        --hl-builtin: #2c5f8d;
+        --hl-tag: #2c5f8d;
+        --hl-attr: #c96a2c;
+        --hl-punct: #6f6354;
+        --hl-variable: #2b2620;
+        --hl-meta: #8a7e6a;
+      }
+
+      html[data-theme="dark"] {
+        --surface: #211b13;
+        --surface-raised: #2c241a;
+        --surface-sunken: #18130c;
+        --ink: #ede2c7;
+        --ink-muted: #a89a7e;
+        --rule: #3a3127;
+
+        --blue: #8cb6d8;
+        --blue-soft: #2a3d50;
+        --orange: #e89867;
+        --orange-soft: #4d3220;
+        --success: #a8c386;
+        --success-soft: #2f3b1f;
+        --danger: #d97070;
+        --danger-soft: #4a2424;
+
+        --hl-keyword: #8cb6d8;
+        --hl-string: #a8c386;
+        --hl-number: #e89867;
+        --hl-comment: #8a7c63;
+        --hl-function: #e89867;
+        --hl-builtin: #8cb6d8;
+        --hl-tag: #8cb6d8;
+        --hl-attr: #e89867;
+        --hl-punct: #a89a7e;
+        --hl-variable: #ede2c7;
+        --hl-meta: #8a7c63;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme]) {
+          color-scheme: dark;
+        }
+        html:not([data-theme]) {
+          --surface: #211b13;
+          --surface-raised: #2c241a;
+          --surface-sunken: #18130c;
+          --ink: #ede2c7;
+          --ink-muted: #a89a7e;
+          --rule: #3a3127;
+          --blue: #8cb6d8;
+          --blue-soft: #2a3d50;
+          --orange: #e89867;
+          --orange-soft: #4d3220;
+          --success: #a8c386;
+          --success-soft: #2f3b1f;
+          --danger: #d97070;
+          --danger-soft: #4a2424;
+          --hl-keyword: #8cb6d8;
+          --hl-string: #a8c386;
+          --hl-number: #e89867;
+          --hl-comment: #8a7c63;
+          --hl-function: #e89867;
+          --hl-builtin: #8cb6d8;
+          --hl-tag: #8cb6d8;
+          --hl-attr: #e89867;
+          --hl-punct: #a89a7e;
+          --hl-variable: #ede2c7;
+          --hl-meta: #8a7c63;
+        }
+      }
+
+      :root {
+        --font-body: "Source Serif 4", Charter, "Iowan Old Style", Georgia, serif;
+        --font-head: "Inter", "Söhne", system-ui, sans-serif;
+        --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--surface);
+        color: var(--ink);
+        transition:
+          background 0.2s ease,
+          color 0.2s ease;
+      }
+      body {
+        font-family: var(--font-body);
+        font-size: 17px;
+        line-height: 1.65;
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) 1fr;
+        gap: 32px;
+        padding: 48px 32px;
+      }
+      main {
+        grid-column: 2;
+        max-width: 70ch;
+      }
+
+      .toc-aside {
+        grid-column: 1;
+        position: sticky;
+        top: 32px;
+        align-self: start;
+        max-height: calc(100vh - 64px);
+        overflow: auto;
+        padding-right: 8px;
+        border-right: 1px solid var(--rule);
+      }
+      .toc-aside h4 {
+        font-family: var(--font-head);
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        margin: 0 0 12px;
+      }
+      .toc-aside ul {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        font-family: var(--font-head);
+        font-size: 0.9rem;
+      }
+      .toc-aside ul ul {
+        padding-left: 14px;
+        border-left: 1px solid var(--rule);
+        margin: 4px 0;
+      }
+      .toc-aside a {
+        display: block;
+        padding: 4px 0;
+        color: var(--ink-muted);
+        text-decoration: none;
+        line-height: 1.35;
+      }
+      .toc-aside a:hover {
+        color: var(--blue);
+      }
+      .toc-aside a.active {
+        color: var(--blue);
+        font-weight: 600;
+      }
+
+      @media (max-width: 1100px) {
+        body {
+          grid-template-columns: 1fr;
+          padding: 32px 20px;
+        }
+        main {
+          grid-column: 1;
+          margin: 0 auto;
+        }
+        .toc-aside {
+          grid-column: 1;
+          position: static;
+          border: none;
+          border-bottom: 1px solid var(--rule);
+          padding-bottom: 16px;
+          max-height: none;
+        }
+      }
+
+      h1,
+      h2,
+      h3,
+      h4 {
+        font-family: var(--font-head);
+        font-weight: 600;
+        line-height: 1.25;
+        color: var(--ink);
+      }
+      h1 {
+        font-size: 2.25rem;
+        margin: 0 0 0.25em;
+        letter-spacing: -0.01em;
+      }
+      h2 {
+        font-size: 1.6rem;
+        margin: 2.2em 0 0.6em;
+        padding-bottom: 0.3em;
+        position: relative;
+      }
+      h2::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 3em;
+        height: 2px;
+        background: var(--orange);
+      }
+      h3 {
+        font-size: 1.25rem;
+        margin: 1.8em 0 0.4em;
+        padding-bottom: 0.25em;
+        border-bottom: 1px solid var(--blue);
+      }
+      h4 {
+        font-size: 1.05rem;
+        margin: 1.4em 0 0.3em;
+      }
+      p {
+        margin: 0 0 1em;
+      }
+      a {
+        color: var(--blue);
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+      a:hover {
+        color: var(--orange);
+      }
+      hr {
+        border: none;
+        border-top: 1px solid var(--rule);
+        margin: 2em 0;
+      }
+
+      .doc-head {
+        margin-bottom: 2em;
+        padding-bottom: 1.2em;
+        border-bottom: 1px solid var(--rule);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .doc-head .titles {
+        flex: 1;
+        min-width: 0;
+      }
+      .doc-meta {
+        font-family: var(--font-head);
+        color: var(--ink-muted);
+        font-size: 0.9rem;
+        margin: 0.2em 0 0;
+      }
+
+      b.kw {
+        color: var(--orange);
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      strong {
+        font-weight: 600;
+      }
+      em {
+        font-style: italic;
+      }
+
+      /* theme toggle */
+      .theme-toggle {
+        font-family: var(--font-head);
+        font-size: 0.8rem;
+        background: var(--surface-raised);
+        color: var(--ink);
+        border: 1px solid var(--rule);
+        border-radius: 999px;
+        padding: 6px 12px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        line-height: 1;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
+      }
+      .theme-toggle:hover {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+      .theme-toggle .ico {
+        width: 14px;
+        height: 14px;
+        display: inline-block;
+      }
+
+      .tldr {
+        background: var(--surface-raised);
+        border-left: 3px solid var(--blue);
+        padding: 16px 20px;
+        margin: 0 0 2em;
+        border-radius: 0 3px 3px 0;
+      }
+      .tldr h2 {
+        margin: 0 0 0.4em;
+        font-size: 1rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--blue);
+      }
+      .tldr h2::after {
+        display: none;
+      }
+      .tldr p:last-child {
+        margin-bottom: 0;
+      }
+
+      /* reviewable sections */
+      .doc-section {
+        margin: 3em 0 0;
+        padding: 1.35em 0 0;
+        border-top: 1px solid var(--rule);
+      }
+      .doc-section > h2:first-child {
+        margin-top: 0;
+      }
+      .doc-section > h2:first-child::after {
+        width: 4.5em;
+      }
+
+      .section-bridge {
+        margin: 0.8em 0 1.8em;
+        padding: 15px 18px 16px;
+        background: var(--blue-soft);
+        border: 1px solid var(--rule);
+        border-left: 4px solid var(--blue);
+        border-radius: 0 4px 4px 0;
+        box-shadow: 0 1px 0 var(--rule);
+      }
+      .section-bridge::before {
+        content: "Section bridge";
+        display: block;
+        margin: 0 0 0.55em;
+        font-family: var(--font-head);
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--blue);
+      }
+      .bridge-summary {
+        margin: 0 0 0.9em;
+        font-size: 1.03em;
+        line-height: 1.5;
+        color: var(--ink);
+      }
+      .bridge-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 22px;
+        margin: 0;
+      }
+      .bridge-grid > div {
+        padding: 0.65em 0 0;
+        border-top: 1px solid var(--rule);
+      }
+      .bridge-grid > div.bridge-wide {
+        grid-column: 1/-1;
+        margin-top: 0.65em;
+      }
+      .bridge-grid dt {
+        margin: 0 0 0.22em;
+        font-family: var(--font-head);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--blue);
+      }
+      .bridge-grid dd {
+        margin: 0;
+        color: var(--ink);
+        line-height: 1.45;
+      }
+      .touch-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35em 0.7em;
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      .touch-list li {
+        margin: 0;
+      }
+      .touch-list a {
+        text-decoration-thickness: 1px;
+      }
+      .touch-list code {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+
+      .decision-trace {
+        margin: 1.8em 0 0.2em;
+        padding: 15px 18px;
+        background: var(--surface-sunken);
+        border: 1px solid var(--rule);
+        border-top: 3px solid var(--orange);
+        border-radius: 3px;
+      }
+      .decision-trace-title {
+        margin: 0 0 0.65em;
+        font-family: var(--font-head);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--orange);
+      }
+      .decision-trace ol {
+        counter-reset: trace;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .decision-trace li {
+        counter-increment: trace;
+        position: relative;
+        margin: 0.55em 0;
+        padding-left: 2em;
+      }
+      .decision-trace li::before {
+        content: counter(trace);
+        position: absolute;
+        left: 0;
+        top: 0.12em;
+        display: grid;
+        place-items: center;
+        width: 1.35em;
+        height: 1.35em;
+        border: 1px solid var(--orange);
+        border-radius: 50%;
+        font-family: var(--font-head);
+        font-size: 0.72em;
+        font-weight: 700;
+        color: var(--orange);
+      }
+      .decision-trace li + li::after {
+        content: "";
+        position: absolute;
+        left: 0.65em;
+        top: -0.68em;
+        width: 1px;
+        height: 0.7em;
+        background: var(--rule);
+      }
+
+      @media (max-width: 700px) {
+        .bridge-grid {
+          grid-template-columns: 1fr;
+        }
+        .bridge-grid > div + div {
+          margin-top: 0.65em;
+        }
+        .bridge-grid > div.bridge-wide {
+          grid-column: 1;
+          margin-top: 0.65em;
+        }
+      }
+
+      .callout {
+        padding: 14px 18px;
+        margin: 1.2em 0;
+        border-left: 3px solid;
+        border-radius: 0 3px 3px 0;
+        background: var(--surface-raised);
+      }
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+      .callout-title {
+        font-family: var(--font-head);
+        font-weight: 600;
+        font-size: 0.85rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin: 0 0 0.3em;
+      }
+      .callout.note {
+        background: var(--blue-soft);
+        border-color: var(--blue);
+      }
+      .callout.note .callout-title {
+        color: var(--blue);
+      }
+      .callout.warn {
+        background: var(--orange-soft);
+        border-color: var(--orange);
+      }
+      .callout.warn .callout-title {
+        color: var(--orange);
+      }
+      .callout.tip {
+        background: var(--success-soft);
+        border-color: var(--success);
+      }
+      .callout.tip .callout-title {
+        color: var(--success);
+      }
+      .callout.quote {
+        background: var(--surface-raised);
+        border-color: var(--ink-muted);
+        font-style: italic;
+        color: var(--ink-muted);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 1.2em 0;
+        font-size: 0.95rem;
+        background: var(--surface);
+      }
+      table thead th {
+        background: var(--blue);
+        color: var(--surface-raised);
+        font-family: var(--font-head);
+        font-weight: 600;
+        text-align: left;
+        padding: 10px 12px;
+        border: 1px solid var(--blue);
+      }
+      html[data-theme="dark"] table thead th,
+      html:not([data-theme]) table thead th {
+        color: var(--surface);
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme]) table thead th {
+          color: var(--surface);
+        }
+      }
+      table td,
+      table th {
+        padding: 8px 12px;
+        border: 1px solid var(--rule);
+        vertical-align: top;
+      }
+      table tbody tr:nth-child(even) {
+        background: var(--surface-raised);
+      }
+
+      pre,
+      code,
+      kbd {
+        font-family: var(--font-mono);
+        font-size: 0.92em;
+      }
+      code {
+        background: var(--surface-sunken);
+        padding: 1px 5px;
+        border-radius: 3px;
+        border: 1px solid var(--rule);
+        color: var(--ink);
+      }
+      pre {
+        background: var(--surface-sunken);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 14px 16px;
+        overflow: auto;
+        margin: 1em 0;
+        line-height: 1.5;
+        position: relative;
+        color: var(--ink);
+      }
+      pre code {
+        background: none;
+        border: none;
+        padding: 0;
+        font-size: 0.92em;
+        color: inherit;
+      }
+      pre[class*="lang-"]::before,
+      pre.hljs[data-lang]::before {
+        position: absolute;
+        top: 6px;
+        right: 10px;
+        font-family: var(--font-head);
+        font-size: 0.7rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+      }
+      pre.lang-ts::before {
+        content: "ts";
+      }
+      pre.lang-js::before {
+        content: "js";
+      }
+      pre.lang-sql::before {
+        content: "sql";
+      }
+      pre.lang-bash::before {
+        content: "bash";
+      }
+      pre.lang-html::before {
+        content: "html";
+      }
+      pre.lang-css::before {
+        content: "css";
+      }
+      pre.lang-py::before {
+        content: "py";
+      }
+      pre.lang-go::before {
+        content: "go";
+      }
+      pre.hljs[data-lang]::before {
+        content: attr(data-lang);
+      }
+
+      /* hljs theme — palette-matched */
+      .hljs {
+        background: transparent;
+        color: var(--ink);
+      }
+      .hljs-comment,
+      .hljs-quote {
+        color: var(--hl-comment);
+        font-style: italic;
+      }
+      .hljs-keyword,
+      .hljs-selector-tag,
+      .hljs-literal,
+      .hljs-section,
+      .hljs-doctag,
+      .hljs-type {
+        color: var(--hl-keyword);
+        font-weight: 600;
+      }
+      .hljs-string,
+      .hljs-regexp,
+      .hljs-template-tag,
+      .hljs-template-variable {
+        color: var(--hl-string);
+      }
+      .hljs-number,
+      .hljs-symbol,
+      .hljs-bullet,
+      .hljs-meta {
+        color: var(--hl-number);
+      }
+      .hljs-title,
+      .hljs-title.class_,
+      .hljs-title.function_,
+      .hljs-function .hljs-title {
+        color: var(--hl-function);
+        font-weight: 600;
+      }
+      .hljs-built_in,
+      .hljs-builtin-name,
+      .hljs-class .hljs-title {
+        color: var(--hl-builtin);
+      }
+      .hljs-tag,
+      .hljs-name,
+      .hljs-selector-id,
+      .hljs-selector-class {
+        color: var(--hl-tag);
+      }
+      .hljs-attr,
+      .hljs-attribute,
+      .hljs-variable,
+      .hljs-template-variable {
+        color: var(--hl-attr);
+      }
+      .hljs-punctuation,
+      .hljs-operator {
+        color: var(--hl-punct);
+      }
+      .hljs-deletion {
+        color: var(--danger);
+        background: var(--danger-soft);
+      }
+      .hljs-addition {
+        color: var(--success);
+        background: var(--success-soft);
+      }
+      .hljs-emphasis {
+        font-style: italic;
+      }
+      .hljs-strong {
+        font-weight: 700;
+      }
+
+      figure.diagram {
+        margin: 1.4em 0;
+        text-align: center;
+        background: var(--surface-raised);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 16px;
+      }
+      figure.diagram pre {
+        background: none;
+        border: none;
+        padding: 0;
+        margin: 0;
+        display: inline-block;
+        text-align: left;
+        font-size: 0.85rem;
+        line-height: 1.35;
+      }
+      figure.diagram figcaption {
+        font-family: var(--font-head);
+        color: var(--ink-muted);
+        font-size: 0.85rem;
+        margin-top: 10px;
+      }
+
+      .mermaid {
+        background: var(--surface-raised);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 16px;
+        margin: 1.4em 0;
+        text-align: center;
+        font-family: var(--font-head);
+        overflow: auto;
+      }
+      .mermaid svg {
+        max-width: 100%;
+        height: auto;
+      }
+
+      .cols-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin: 1em 0;
+      }
+      @media (max-width: 700px) {
+        .cols-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      ul,
+      ol {
+        padding-left: 1.4em;
+        margin: 0 0 1em;
+      }
+      li {
+        margin: 0.2em 0;
+      }
+      li::marker {
+        color: var(--ink-muted);
+      }
+      ul.checklist {
+        list-style: none;
+        padding-left: 0;
+      }
+      ul.checklist li {
+        padding-left: 1.6em;
+        position: relative;
+      }
+      ul.checklist li::before {
+        content: "☐";
+        position: absolute;
+        left: 0;
+        color: var(--ink-muted);
+      }
+      ul.checklist li.done::before {
+        content: "☑";
+        color: var(--success);
+      }
+
+      blockquote {
+        margin: 1.2em 0;
+        padding: 8px 18px;
+        border-left: 3px solid var(--ink-muted);
+        color: var(--ink-muted);
+        font-style: italic;
+        background: var(--surface-raised);
+      }
+
+      sup a {
+        text-decoration: none;
+        color: var(--blue);
+        font-weight: 600;
+      }
+      ol.footnotes {
+        font-size: 0.9rem;
+        color: var(--ink-muted);
+        border-top: 1px solid var(--rule);
+        padding-top: 1em;
+        margin-top: 2.5em;
+      }
+
+      .severity {
+        display: inline-block;
+        font-family: var(--font-head);
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 8px;
+        border-radius: 10px;
+        letter-spacing: 0.05em;
+        color: var(--surface-raised);
+      }
+      html[data-theme="dark"] .severity {
+        color: var(--surface);
+      }
+      .severity.p0 {
+        background: var(--danger);
+      }
+      .severity.p1 {
+        background: var(--orange);
+      }
+      .severity.p2 {
+        background: var(--ink-muted);
+      }
+
+      .options {
+        background: var(--surface-sunken);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 14px 16px;
+        margin: 1.2em 0;
+        font-family: var(--font-mono);
+        font-size: 0.9em;
+        line-height: 1.7;
+        color: var(--ink);
+      }
+      .options .rec {
+        color: var(--success);
+        font-weight: 600;
+      }
+      .options .rej {
+        color: var(--ink-muted);
+      }
+
+      .open-qn {
+        background: var(--orange-soft);
+        border-left: 3px solid var(--orange);
+        padding: 10px 16px;
+        margin: 1.2em 0;
+        border-radius: 0 3px 3px 0;
+        font-style: italic;
+      }
+      .open-qn strong {
+        font-style: normal;
+        color: var(--orange);
+      }
+
+      .verdict {
+        font-family: var(--font-head);
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 10px;
+        letter-spacing: 0.05em;
+        display: inline-block;
+        border: 1px solid;
+      }
+      .verdict.yes {
+        background: var(--success-soft);
+        color: var(--success);
+        border-color: var(--success);
+      }
+      .verdict.no {
+        background: var(--orange-soft);
+        color: var(--orange);
+        border-color: var(--orange);
+      }
+      .verdict.maybe {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border-color: var(--blue);
+      }
+
+      @media print {
+        body {
+          display: block;
+          padding: 0;
+          background: white;
+          color: black;
+        }
+        .toc-aside,
+        .theme-toggle {
+          display: none;
+        }
+        main {
+          max-width: none;
+        }
+        a {
+          color: black;
+        }
+        pre,
+        table,
+        .section-bridge,
+        .decision-trace {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <aside class="toc-aside"></aside>
+
+    <main>
+      <header class="doc-head">
+        <div class="titles">
+          <h1>T3 Code Thread Read and Completion Notification Plan</h1>
+          <p class="doc-meta">2026-08-12 · Codex</p>
+        </div>
+      </header>
+
+      <section class="tldr">
+        <h2>TL;DR</h2>
+        <p>
+          Extend the current thread toolkit with a bounded <code>thread_read</code> tool and add a
+          durable completion notice for every cross-thread request. The read tool returns a small,
+          paginated transcript projection. The completion path records each accepted cross-thread
+          message as a delegation, observes the target thread's next terminal session transition,
+          and appends one system notice to the sender thread. Web, desktop, and mobile show the
+          notice and an unread “Result” signal. The notice does not start a provider turn. The
+          sender can call <code>thread_read</code> when it needs the result.
+        </p>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="evidence">1. Evidence from the demo</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section turns the recorded failure into two concrete product requirements.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>Why list, send, and create are not enough for coordination.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Agent tool discovery, result retrieval, and sender awareness.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/userdata/browser-artifacts/browser-recording-mspzf0w3.mp4</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/proj/t3code/docs/internals/t3-thread-messaging-fork-plan.html</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/mcp/toolkits/threads/tools.ts</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <p>
+          The recording proves that creation works. At about 90 seconds, the source creates
+          <em>Runtime Machine Exploration</em> with <code>thread_create</code>. The child appears in
+          the sidebar and starts work. The source thread then becomes idle while the child
+          continues.
+        </p>
+        <p>
+          The failure appears at about 160 seconds. The user asks the source to “check on results.”
+          The agent can call <code>thread_list</code> and see that the child is <code>ready</code>,
+          but it cannot read the transcript. It falls back to local task and session files. That
+          fallback is accidental: it depends on filesystem access, implementation details, and both
+          threads being on the same machine and visible to the same sandbox.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Observed state</th>
+              <th>Missing capability</th>
+              <th>Required behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>The child is <code>ready</code>.</td>
+              <td>No transcript read tool.</td>
+              <td>The source reads a bounded page of child messages through T3.</td>
+            </tr>
+            <tr>
+              <td>The child finishes while the source is idle.</td>
+              <td>No sender completion signal.</td>
+              <td>T3 adds one durable notice to the sender and marks the result unread.</td>
+            </tr>
+            <tr>
+              <td>The agent inspects local files.</td>
+              <td>The product boundary is bypassed.</td>
+              <td>Remote, tunnel, desktop, web, and mobile use the same server contract.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The child completed and the list tool reported its state
+              correctly.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Session state cannot answer what the child produced.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Add a transcript read path and a separate durable
+              completion signal.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="product-behavior">2. Product behavior</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section defines the user-visible behavior and the boundaries that keep it
+            predictable.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>What agents and users can do after a cross-thread request finishes.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Source threads, target threads, sidebar state, timelines, and push delivery.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/docs/user/thread-messaging.md</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/docs/internals/glossary.md</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <h3 id="required-behavior">Required behavior</h3>
+        <ul>
+          <li>
+            An agent can read recent messages from any non-deleted thread in the same environment.
+          </li>
+          <li>
+            The read is bounded by turns and total text size. Older pages require an explicit
+            cursor.
+          </li>
+          <li>
+            Every <code>thread_send</code> and <code>thread_create</code> first message creates one
+            delegation record.
+          </li>
+          <li>
+            The target's first terminal session transition after acceptance settles that delegation.
+          </li>
+          <li>
+            T3 appends one system notice to the source thread with the target identity and outcome.
+          </li>
+          <li>
+            The notice links to the target and tells the agent to use <code>thread_read</code> for
+            details.
+          </li>
+          <li>
+            The source shows an unread “Result” signal until that client visits the source thread.
+          </li>
+          <li>
+            A settled or snoozed source raises its hand when a result arrives. An archived source
+            stays archived.
+          </li>
+          <li>A deleted source discards the notification and does not retry forever.</li>
+        </ul>
+
+        <h3 id="non-goals">First-slice non-goals</h3>
+        <ul>
+          <li>
+            No automatic provider turn in the source thread. Completion must not spend tokens or
+            take action by itself.
+          </li>
+          <li>
+            No full parent-child lifecycle. Stop, archive, and delete do not cascade between
+            threads.
+          </li>
+          <li>
+            No copied child transcript in the source. The notice stays small;
+            <code>thread_read</code> owns retrieval.
+          </li>
+          <li>No cross-environment reads or notifications.</li>
+          <li>
+            No blocking <code>thread_send</code> or <code>thread_create</code>. They continue to
+            return <code>accepted</code>.
+          </li>
+        </ul>
+
+        <aside class="callout note">
+          <p class="callout-title">Why the notice does not start a turn</p>
+          <p>
+            A completion can arrive minutes later, after the user has moved on. Starting the source
+            provider would create autonomous work and cost. A durable notice gives the user and
+            agent the result signal without changing control.
+          </p>
+        </aside>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The source only needed to know that the child was done and
+              where to read it.
+            </li>
+            <li><strong>Constraint:</strong> T3 must not invent a new autonomous user turn.</li>
+            <li>
+              <strong>Conclusion:</strong> Persist an in-app notice, then let the source read on
+              demand.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="thread-read">3. Add the <code>thread_read</code> tool</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section defines the missing read contract and its performance limits.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>How an agent inspects another thread without local-file fallbacks.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>MCP contracts, transcript queries, tool descriptions, and pagination tests.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/packages/contracts/src/threadMessaging.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/mcp/toolkits/threads/tools.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/mcp/toolkits/threads/handlers.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/Layers/ProjectionSnapshotQuery.ts</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <h3 id="read-contract">Recommended contract</h3>
+        <pre><code class="language-typescript">const ThreadReadInput = Schema.Struct({
+  threadId: ThreadId,
+  turnLimit: Schema.optional(PositiveInt),       // default 3, maximum 10
+  beforeCursor: Schema.optional(TrimmedNonEmptyString),
+});
+
+const ThreadReadResult = Schema.Struct({
+  thread: Schema.Struct({
+    id: ThreadId,
+    title: TrimmedNonEmptyString,
+    projectId: ProjectId,
+    projectTitle: TrimmedNonEmptyString,
+    archived: Schema.Boolean,
+    sessionStatus: Schema.NullOr(OrchestrationSessionStatus),
+    latestTurnState: Schema.NullOr(OrchestrationLatestTurnState),
+  }),
+  messages: Schema.Array(ThreadReadMessage),
+  page: Schema.Struct({
+    beforeCursor: Schema.NullOr(TrimmedNonEmptyString),
+    hasMore: Schema.Boolean,
+  }),
+  truncated: Schema.Boolean,
+});</code></pre>
+
+        <p>
+          <code>ThreadReadMessage</code> returns message ID, role, text, timestamps, optional thread
+          origin, and optional completion metadata. Attachment names and media types can be
+          returned, but not file bytes. The response uses the existing opaque turn cursor. It keeps
+          newest content when the fixed result text budget is reached and sets
+          <code>truncated: true</code>.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Tool annotation</th>
+              <th>Value</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Readonly</td>
+              <td><code>true</code></td>
+              <td>The tool reads projections only.</td>
+            </tr>
+            <tr>
+              <td>Destructive</td>
+              <td><code>false</code></td>
+              <td>No thread or provider state changes.</td>
+            </tr>
+            <tr>
+              <td>Idempotent</td>
+              <td><code>true</code></td>
+              <td>The same cursor reads the same projection page at a snapshot.</td>
+            </tr>
+            <tr>
+              <td>Open world</td>
+              <td><code>false</code></td>
+              <td>All data stays inside the current T3 environment.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="read-query">Query ownership</h3>
+        <p>
+          Add a narrow <code>getThreadTranscriptPage</code> method to
+          <code>ProjectionSnapshotQuery</code>. Reuse its existing turn-window cursor helpers, but
+          query only the thread shell, project title, messages, and page boundary. Do not call the
+          full thread detail query because that also hydrates activities, plans, approvals, and
+          checkpoints.
+        </p>
+        <p>
+          The handler derives the caller from <code>McpInvocationContext</code>, checks the existing
+          <code>threads</code> capability, rejects deleted targets, and allows active or archived
+          targets. It never accepts a source identity from tool input.
+        </p>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The full transcript already exists in message projections
+              and turn-window queries.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Unbounded transcript output would hurt MCP latency and
+              context size.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Reuse cursor semantics through a new narrow projection
+              method.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="completion-flow">4. Sender completion flow</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section defines the no-poll completion path from the target session back to the
+            source thread.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>How T3 detects completion once and notifies the correct sender.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>
+                Projection state, orchestration reactors, source messages, and client streams.
+              </dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/Layers/ProjectionPipeline.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/Layers/ProviderRuntimeIngestion.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/Layers/OrchestrationReactor.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/decider.ts</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <pre class="mermaid">
+sequenceDiagram
+    participant S as Source provider
+    participant M as Thread MCP toolkit
+    participant O as Orchestration engine
+    participant D as Delegation projection
+    participant T as Target provider
+    participant R as Completion reactor
+    participant C as Web, desktop, mobile
+
+    S-&gt;&gt;M: thread_create or thread_send
+    M-&gt;&gt;O: thread.turn.start with trusted sourceThreadId
+    O--&gt;&gt;D: message-sent plus turn-start-requested
+    D-&gt;&gt;D: record delegation by target messageId
+    O-&gt;&gt;T: start or steer target
+    T--&gt;&gt;O: session running, then terminal
+    O--&gt;&gt;D: project target session transition
+    D-&gt;&gt;D: settle all accepted delegations for this activity cycle
+    O--&gt;&gt;R: terminal thread.session-set
+    R-&gt;&gt;O: append deterministic source completion notice
+    O--&gt;&gt;C: source message and shell Result marker
+    S-&gt;&gt;M: thread_read(targetThreadId)
+    M--&gt;&gt;S: bounded transcript page
+  </pre
+        >
+
+        <h3 id="completion-trigger">Completion trigger</h3>
+        <p>
+          Do not poll <code>thread_list</code>. Project every cross-thread
+          <code>thread.turn-start-requested</code> into a delegation row. The immediately preceding
+          target user message already contains trusted <code>origin.threadId</code>, so the
+          projector can derive the source without adding a client-settable field.
+        </p>
+        <p>
+          A delegation settles on the target's first later terminal session event. Map
+          <code>ready</code> or <code>idle</code> to <code>completed</code>, <code>error</code> to
+          <code>failed</code>, and <code>interrupted</code> or <code>stopped</code> to
+          <code>interrupted</code>. This activity-cycle rule works for both a new turn and a message
+          that steers an already-running turn. All messages accepted into the same active cycle
+          settle together.
+        </p>
+
+        <h3 id="notice-shape">Completion notice</h3>
+        <p>
+          The reactor dispatches a server-only <code>thread.delegation.notify</code> command. The
+          decider resolves current target titles, creates a deterministic system message in the
+          source, and emits the existing <code>thread.message-sent</code> event without a
+          <code>thread.turn-start-requested</code> event. Add structured completion metadata beside
+          <code>origin</code> so clients do not parse display text.
+        </p>
+        <pre><code class="language-typescript">const ThreadCompletionNotice = Schema.Struct({
+  delegationId: MessageId,
+  targetMessageId: MessageId,
+  targetThreadId: ThreadId,
+  outcome: Schema.Literals(["completed", "failed", "interrupted"]),
+  completedAt: IsoDateTime,
+});
+
+// Stored on a role: "system" orchestration message.
+const completionMessage = {
+  text: 'Thread "Runtime Machine Exploration" completed. Use thread_read to inspect the result.',
+  origin: targetThreadSnapshot,
+  threadCompletion: completion,
+};</code></pre>
+
+        <h3 id="idempotency-recovery">Idempotency and recovery</h3>
+        <ul>
+          <li>Use the target message ID as <code>delegationId</code>.</li>
+          <li>Derive the notification command and message IDs from that delegation ID.</li>
+          <li>Project <code>notifiedAt</code> from the completion message event.</li>
+          <li>
+            On reactor startup, scan terminal delegations with no <code>notifiedAt</code> and replay
+            them.
+          </li>
+          <li>
+            A duplicate provider terminal event resolves to the same command receipt and message ID.
+          </li>
+        </ul>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The projection pipeline commits before domain events are
+              published to reactors.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Providers differ on whether steering opens a new provider
+              turn.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Track the accepted activity cycle, not a
+              provider-specific turn protocol, and reconcile on startup.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="data-model">5. Data and projection changes</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section defines the smallest durable state needed for correlation, recovery, and
+            unread presentation.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>Correlation across process restarts and duplicate completion events.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>
+                SQLite migration 042, projection repositories, snapshots, and message decoding.
+              </dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/persistence/Migrations.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/persistence/Layers/ProjectionThreadMessages.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/persistence/Services/ProjectionThreads.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/packages/contracts/src/orchestration.ts</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <h3 id="delegation-table">Migration 042: delegation projection</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>delegation_id</code></td>
+              <td>Primary key. Equal to the target user message ID.</td>
+            </tr>
+            <tr>
+              <td><code>source_thread_id</code></td>
+              <td>Trusted sender from the target message origin.</td>
+            </tr>
+            <tr>
+              <td><code>target_thread_id</code></td>
+              <td>Thread whose activity cycle owns the work.</td>
+            </tr>
+            <tr>
+              <td><code>target_message_id</code></td>
+              <td>Request message used by <code>thread_read</code> and diagnostics.</td>
+            </tr>
+            <tr>
+              <td><code>target_turn_id</code></td>
+              <td>Nullable observation when the provider exposes a concrete active turn.</td>
+            </tr>
+            <tr>
+              <td><code>state</code></td>
+              <td>
+                <code>pending</code>, <code>running</code>, <code>completed</code>,
+                <code>failed</code>, <code>interrupted</code>, or <code>discarded</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><code>requested_at</code></td>
+              <td>Guards against stale terminal session events.</td>
+            </tr>
+            <tr>
+              <td><code>completed_at</code></td>
+              <td>Terminal target session timestamp.</td>
+            </tr>
+            <tr>
+              <td><code>notified_at</code></td>
+              <td>Set only when the source completion message projects.</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Add indexes for <code>(target_thread_id, state)</code> and terminal unnotified rows. Old
+          cross-thread messages are not backfilled. They predate reliable activity-cycle
+          correlation, so inventing completion state would create false notifications.
+        </p>
+
+        <h3 id="message-projection">Message and shell projection</h3>
+        <ul>
+          <li>
+            Add nullable <code>thread_completion_json</code> to
+            <code>projection_thread_messages</code>.
+          </li>
+          <li>
+            Add optional <code>threadCompletion</code> to orchestration messages and message events.
+          </li>
+          <li>
+            Add nullable <code>latest_thread_completion_at</code> to
+            <code>projection_threads</code>.
+          </li>
+          <li>
+            Expose optional <code>latestThreadCompletionAt</code> on thread detail and shell
+            contracts.
+          </li>
+          <li>
+            Keep all new fields optional or nullable so historical events and snapshots still
+            decode.
+          </li>
+        </ul>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> Message origin already identifies the sender, but it does
+              not track lifecycle or delivery.
+            </li>
+            <li>
+              <strong>Constraint:</strong> A hot reactor stream alone cannot recover work missed
+              during restart.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Add a projection table for correlation and persist
+              completion as a normal source message.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="presentation">6. Multi-surface notification presentation</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section makes completion visible without replacing higher-priority thread states.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>How users notice, open, and clear a child result.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Web, desktop, mobile, command palette, and T3 Connect completion pushes.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <ul class="touch-list">
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/web/src/components/Sidebar.tsx</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/web/src/components/chat/MessagesTimeline.tsx</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/mobile/src/features/threads/ThreadFeed.tsx</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/packages/shared/src/agentAwareness.ts</code
+                    >
+                  </li>
+                  <li>
+                    <code
+                      >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/relay/AgentAwarenessRelay.ts</code
+                    >
+                  </li>
+                </ul>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Surface</th>
+              <th>Presentation</th>
+              <th>Clear behavior</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Source timeline</td>
+              <td>
+                Compact system card: target title, outcome, completion time, and “Open thread.”
+              </td>
+              <td>The card remains durable.</td>
+            </tr>
+            <tr>
+              <td>Web or desktop sidebar</td>
+              <td>
+                Secondary “Result” signal. Approval, input, running, and error keep higher priority.
+              </td>
+              <td>Opening the source stamps the local visit time.</td>
+            </tr>
+            <tr>
+              <td>Command palette</td>
+              <td>The same secondary result indicator as the sidebar.</td>
+              <td>Opening the source clears it.</td>
+            </tr>
+            <tr>
+              <td>Mobile thread list</td>
+              <td>Result glyph or label plus the same timeline card.</td>
+              <td>Opening the source clears it on that device.</td>
+            </tr>
+            <tr>
+              <td>T3 Connect push</td>
+              <td>
+                Reuse <code>notifyOnCompletion</code> with “Child thread finished” when the source
+                is quiescent.
+              </td>
+              <td>Deep-link to the source; the card links onward to the target.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p>
+          Compute unread with <code>latestThreadCompletionAt &gt; lastVisitedAt</code>, using the
+          existing per-client visit store. When a thread opens, stamp the maximum of its own turn
+          completion and its latest child completion. Do not add a server-side read receipt in the
+          first slice.
+        </p>
+        <p>
+          Update agent-awareness publishing so ordinary <code>thread.message-sent</code> events
+          remain ignored, while completion messages request a source-thread publish. If the source
+          is running or waiting for approval, keep that primary phase; the in-app Result marker
+          remains visible and the relay must not send a misleading “Agent finished” push.
+        </p>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> T3 already has per-client visit timestamps and a completion
+              push preference.
+            </li>
+            <li>
+              <strong>Constraint:</strong> A child result must not hide approval, failure, or
+              active-work status.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Treat Result as a secondary unread signal and reuse
+              existing delivery controls.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="change-map">7. File-by-file change map</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section assigns each concern to its existing architectural owner.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>Where each contract, query, side effect, projection, and UI change belongs.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Implementation review scope and test ownership.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd><code>/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb</code></dd>
+            </div>
+          </dl>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Files</th>
+              <th>Change</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Tool contracts</td>
+              <td>
+                <code>packages/contracts/src/threadMessaging.ts</code><br /><code
+                  >packages/contracts/src/index.ts</code
+                >
+              </td>
+              <td>Add read input/result schemas, completion metadata, limits, and errors.</td>
+            </tr>
+            <tr>
+              <td>MCP toolkit</td>
+              <td>
+                <code>apps/server/src/mcp/toolkits/threads/tools.ts</code><br /><code
+                  >apps/server/src/mcp/toolkits/threads/handlers.ts</code
+                >
+              </td>
+              <td>
+                Register <code>thread_read</code> with read-only annotations and scoped handler.
+              </td>
+            </tr>
+            <tr>
+              <td>Read service</td>
+              <td>
+                <code>apps/server/src/orchestration/Services/AgentThreadMessaging.ts</code
+                ><br /><code>apps/server/src/orchestration/Layers/AgentThreadMessaging.ts</code
+                ><br /><code>apps/server/src/orchestration/Services/ProjectionSnapshotQuery.ts</code
+                ><br /><code>apps/server/src/orchestration/Layers/ProjectionSnapshotQuery.ts</code>
+              </td>
+              <td>Add bounded transcript page read without hydrating full detail.</td>
+            </tr>
+            <tr>
+              <td>Delegation persistence</td>
+              <td>
+                <code
+                  >apps/server/src/persistence/Migrations/042_ProjectionThreadDelegations.ts</code
+                ><br /><code
+                  >apps/server/src/persistence/Services/ProjectionThreadDelegations.ts</code
+                ><br /><code
+                  >apps/server/src/persistence/Layers/ProjectionThreadDelegations.ts</code
+                >
+              </td>
+              <td>Store accepted, terminal, and notified lifecycle state with indexes.</td>
+            </tr>
+            <tr>
+              <td>Projection pipeline</td>
+              <td>
+                <code>apps/server/src/orchestration/Layers/ProjectionPipeline.ts</code><br /><code
+                  >apps/server/src/persistence/Services/ProjectionThreadMessages.ts</code
+                ><br /><code>apps/server/src/persistence/Services/ProjectionThreads.ts</code>
+              </td>
+              <td>
+                Derive delegations, settle them on session events, and persist completion message
+                metadata.
+              </td>
+            </tr>
+            <tr>
+              <td>Completion side effect</td>
+              <td>
+                <code
+                  >apps/server/src/orchestration/Services/ThreadDelegationCompletionReactor.ts</code
+                ><br /><code
+                  >apps/server/src/orchestration/Layers/ThreadDelegationCompletionReactor.ts</code
+                ><br /><code>apps/server/src/orchestration/Layers/OrchestrationReactor.ts</code
+                ><br /><code>apps/server/src/server.ts</code>
+              </td>
+              <td>Notify terminal unnotified delegations and reconcile them at startup.</td>
+            </tr>
+            <tr>
+              <td>Domain behavior</td>
+              <td>
+                <code>packages/contracts/src/orchestration.ts</code><br /><code
+                  >apps/server/src/orchestration/decider.ts</code
+                ><br /><code>apps/server/src/orchestration/projector.ts</code>
+              </td>
+              <td>
+                Add the internal notification command and completion message fields; keep client
+                commands unable to forge them.
+              </td>
+            </tr>
+            <tr>
+              <td>Shared client state</td>
+              <td>
+                <code>packages/client-runtime/src/state/threadReducer.ts</code><br /><code
+                  >packages/client-runtime/src/state/threadSettled.ts</code
+                >
+              </td>
+              <td>Carry the completion marker and derive unread or wake state.</td>
+            </tr>
+            <tr>
+              <td>Web and desktop</td>
+              <td>
+                <code>apps/web/src/components/Sidebar.tsx</code><br /><code
+                  >apps/web/src/components/ThreadStatusIndicators.tsx</code
+                ><br /><code>apps/web/src/components/ChatView.tsx</code><br /><code
+                  >apps/web/src/components/chat/MessagesTimeline.tsx</code
+                >
+              </td>
+              <td>Render Result status, completion card, visit clearing, and target navigation.</td>
+            </tr>
+            <tr>
+              <td>Mobile</td>
+              <td>
+                <code>apps/mobile/src/features/threads/threadListV2.ts</code><br /><code
+                  >apps/mobile/src/features/threads/ThreadFeed.tsx</code
+                >
+              </td>
+              <td>Render the same status and target navigation in React Native.</td>
+            </tr>
+            <tr>
+              <td>Remote notification</td>
+              <td>
+                <code>packages/shared/src/agentAwareness.ts</code><br /><code
+                  >apps/server/src/relay/AgentAwarenessRelay.ts</code
+                >
+              </td>
+              <td>
+                Publish a quiescent source completion through the existing completion preference.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> Current code already separates contracts, pure decisions,
+              projections, reactors, and clients.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Provider-specific behavior must stay at the adapter and
+              runtime boundary.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Keep transcript reads in query services and completion
+              delivery in a dedicated reactor.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="phases">8. Implementation sequence</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section orders the work so each phase has a small, testable exit gate.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>Safe sequencing on top of the current uncommitted messaging slice.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Contracts, server behavior, migrations, clients, and documentation.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd><code>/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb</code></dd>
+            </div>
+          </dl>
+        </div>
+
+        <h3 id="phase-zero">
+          <span class="severity p0">P0</span> Phase 0 — Stabilize the baseline
+        </h3>
+        <ul>
+          <li>Keep the existing thread messaging changes intact.</li>
+          <li>Confirm migration 041 and the origin projection tests remain green.</li>
+          <li>Add this extension without rewriting the original send/create contracts.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> Existing list, send, create, origin, web, and mobile focused
+          tests still pass.
+        </p>
+
+        <h3 id="phase-one"><span class="severity p0">P0</span> Phase 1 — Transcript read</h3>
+        <ul>
+          <li>Add the read contracts and transcript query.</li>
+          <li>Add <code>AgentThreadMessaging.read</code> and <code>thread_read</code>.</li>
+          <li>Cover active, archived, deleted, cursor, and text-budget cases.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> The recorded “check on results” prompt can retrieve the child
+          answer without reading local files.
+        </p>
+
+        <h3 id="phase-two">
+          <span class="severity p0">P0</span> Phase 2 — Durable delegation lifecycle
+        </h3>
+        <ul>
+          <li>Add migration 042 and the delegation repository.</li>
+          <li>Project trusted thread-origin turn requests into delegation rows.</li>
+          <li>Settle pending or running rows from later target terminal session events.</li>
+          <li>Handle target deletion and source deletion explicitly.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> New-turn, running-turn steering, start failure, interruption,
+          and duplicate terminal events reach one deterministic terminal state.
+        </p>
+
+        <h3 id="phase-three">
+          <span class="severity p0">P0</span> Phase 3 — Completion notice and recovery
+        </h3>
+        <ul>
+          <li>Add the server-only notify command and structured system message.</li>
+          <li>Add the completion reactor and startup reconciliation.</li>
+          <li>Use deterministic command and message IDs.</li>
+          <li>Reset settled or snoozed source lifecycle without starting a provider.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> One target completion produces one source notice across
+          duplicate events and a simulated restart.
+        </p>
+
+        <h3 id="phase-four">
+          <span class="severity p1">P1</span> Phase 4 — Multi-surface presentation
+        </h3>
+        <ul>
+          <li>Add the shell completion timestamp and shared unread derivation.</li>
+          <li>Render the source timeline card and Result marker on web and desktop.</li>
+          <li>Render matching behavior on mobile.</li>
+          <li>Route the card to the target thread and clear unread on source visit.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> Web, desktop, iOS, and Android decode the same event and show
+          the same target identity and outcome.
+        </p>
+
+        <h3 id="phase-five">
+          <span class="severity p1">P1</span> Phase 5 — Remote completion delivery
+        </h3>
+        <ul>
+          <li>
+            Publish source completion messages through agent awareness only when the source is
+            quiescent.
+          </li>
+          <li>
+            Reuse <code>notifyOnCompletion</code>; do not create a second notification preference.
+          </li>
+          <li>Keep running, approval, input, and failure phases authoritative.</li>
+        </ul>
+        <p>
+          <strong>Exit gate:</strong> A linked mobile client receives one completion push that opens
+          the sender thread.
+        </p>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> Transcript reading is independently useful and has no
+              migration dependency.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Notification UI must not ship before correlation and
+              idempotency are proven.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Land the read path first, then persistence, reactor,
+              presentation, and relay delivery.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="verification">9. Verification plan</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section defines focused proof for correctness, recovery, performance, and every
+            client surface.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>How we prove the result without relying on sleeps or a full repository suite.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>
+                Contracts, Effect layers, SQLite projections, clients, and the integrated demo.
+              </dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>
+                <code
+                  >/Users/alex/.t3/worktrees/t3code/t3code-6ad41fdb/apps/server/src/orchestration/Layers</code
+                >
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Focused proof</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Contracts</td>
+              <td>
+                Historical messages decode without completion metadata. Client commands cannot
+                create notices.
+              </td>
+            </tr>
+            <tr>
+              <td>Read query</td>
+              <td>
+                Latest page, older cursor, archived read, deleted rejection, role order, origin,
+                completion metadata, and text budget.
+              </td>
+            </tr>
+            <tr>
+              <td>MCP auth</td>
+              <td>
+                Valid thread scope reads. Missing, expired, or revoked scopes fail. Input cannot
+                choose a source.
+              </td>
+            </tr>
+            <tr>
+              <td>Delegation projection</td>
+              <td>
+                Idle target, running target, multiple sends in one activity cycle, failure,
+                interruption, deletion, and old origin-free messages.
+              </td>
+            </tr>
+            <tr>
+              <td>Reactor</td>
+              <td>
+                One notice, deterministic replay, startup reconciliation, deleted source discard,
+                and no source provider call.
+              </td>
+            </tr>
+            <tr>
+              <td>Projection replay</td>
+              <td>
+                Migration 042, bootstrap, event replay, shell timestamp, and optional historical
+                fields.
+              </td>
+            </tr>
+            <tr>
+              <td>Web and mobile</td>
+              <td>
+                Result priority, timeline card, target navigation, visit clearing, and
+                archived-source behavior.
+              </td>
+            </tr>
+            <tr>
+              <td>Relay</td>
+              <td>
+                Quiescent source publishes once; running or approval source keeps its primary phase.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 id="integrated-proof">Integrated proof</h3>
+        <ol>
+          <li>Start an isolated T3 environment with two projects and a real provider.</li>
+          <li>From source A, create child B with a short environment-inspection task.</li>
+          <li>Leave A open. Confirm B runs and A does not poll.</li>
+          <li>Wait on the typed terminal receipt or reactor drain. Do not use a sleep.</li>
+          <li>Confirm A receives one Result marker and one completion card.</li>
+          <li>Confirm no new provider turn starts in A.</li>
+          <li>
+            Ask A to check the result. Confirm it calls <code>thread_read</code> and reports B's
+            projected answer.
+          </li>
+          <li>
+            Restart between target completion and notification dispatch. Confirm startup
+            reconciliation produces exactly one notice.
+          </li>
+          <li>Repeat while A is snoozed, archived, running, and deleted.</li>
+        </ol>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The original demo already supplies the decisive end-to-end
+              scenario.
+            </li>
+            <li>
+              <strong>Constraint:</strong> Event-sourced async tests must wait on receipts and
+              drains, not time.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Re-run that scenario with failure, restart, and
+              multi-surface variants.
+            </li>
+          </ol>
+        </aside>
+      </section>
+
+      <section class="doc-section">
+        <h2 id="risks">10. Risks and locked decisions</h2>
+        <div class="section-bridge" aria-label="Section context">
+          <p class="bridge-summary">
+            This section records the trade-offs that prevent false completion, loops, and excessive
+            payloads.
+          </p>
+          <dl class="bridge-grid">
+            <div>
+              <dt>Addresses</dt>
+              <dd>Failure modes that can make coordination noisy or incorrect.</dd>
+            </div>
+            <div>
+              <dt>Affects</dt>
+              <dd>Lifecycle semantics, retries, pagination, and notification priority.</dd>
+            </div>
+            <div class="bridge-wide">
+              <dt>Touches</dt>
+              <dd>No additional project artifacts.</dd>
+            </div>
+          </dl>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Risk</th>
+              <th>Control</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>A pre-existing <code>ready</code> state reports false completion.</td>
+              <td>
+                Only terminal session events newer than <code>requestedAt</code> settle the
+                delegation.
+              </td>
+            </tr>
+            <tr>
+              <td>Provider steering does not create a new turn ID.</td>
+              <td>
+                Use the accepted activity cycle as the completion boundary; keep turn ID optional.
+              </td>
+            </tr>
+            <tr>
+              <td>Restart loses a hot-stream event.</td>
+              <td>Persist lifecycle state and reconcile terminal unnotified rows at startup.</td>
+            </tr>
+            <tr>
+              <td>A duplicate event creates duplicate notices.</td>
+              <td>
+                Use deterministic IDs and project <code>notifiedAt</code> from the notice message.
+              </td>
+            </tr>
+            <tr>
+              <td>The completion notice creates a notification loop.</td>
+              <td>
+                System notices never emit <code>thread.turn-start-requested</code> and never create
+                delegations.
+              </td>
+            </tr>
+            <tr>
+              <td>Transcript reads consume too much context.</td>
+              <td>Bound turns, page with opaque cursors, cap total text, and expose truncation.</td>
+            </tr>
+            <tr>
+              <td>A result hides urgent source state.</td>
+              <td>Approval, input, running, and error keep priority; Result stays secondary.</td>
+            </tr>
+            <tr>
+              <td>Old messages generate surprise alerts after migration.</td>
+              <td>Do not backfill delegations from historical origin rows.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="options">
+          <span class="rec"
+            >10A &nbsp;Durable system notice plus on-demand read &nbsp;&nbsp;&nbsp;←
+            recommended</span
+          ><br />
+          <span class="rej"
+            >10B &nbsp;Block thread_create until completion &nbsp;&nbsp;(rejected — breaks
+            concurrency and MCP latency)</span
+          ><br />
+          <span class="rej"
+            >10C &nbsp;Auto-run the source provider &nbsp;&nbsp;(rejected — autonomous cost and
+            action)</span
+          ><br />
+          <span class="rej"
+            >10D &nbsp;Poll thread_list from the source &nbsp;&nbsp;(rejected — state is not a
+            result and polling is wasteful)</span
+          >
+        </div>
+
+        <ul class="checklist">
+          <li>One bounded read tool, not separate status and transcript tools.</li>
+          <li>One completion notice per cross-thread target message.</li>
+          <li>No provider-specific correlation in orchestration.</li>
+          <li>No server-side read receipts in the first slice.</li>
+          <li>No automatic source turn.</li>
+          <li>
+            Existing <code>notifyOnCompletion</code> remains the remote-notification preference.
+          </li>
+        </ul>
+
+        <aside class="decision-trace">
+          <p class="decision-trace-title">How we reached this conclusion</p>
+          <ol>
+            <li>
+              <strong>Evidence:</strong> The observed failure came from missing product contracts,
+              not missing provider capability.
+            </li>
+            <li>
+              <strong>Constraint:</strong> T3 must stay remote-ready, bounded, replayable, and
+              user-controlled.
+            </li>
+            <li>
+              <strong>Conclusion:</strong> Make completion durable and visible, but keep result
+              retrieval explicit.
+            </li>
+          </ol>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      /* html-docs runtime
+       * - Theme toggle with localStorage persistence
+       * - Auto-generated table of contents and scroll spy
+       * - Mermaid loaded only when a document has a Mermaid block
+       * - highlight.js loaded only when a document has a code block
+       */
+
+      (function () {
+        const html = document.documentElement;
+        const STORAGE_KEY = "html-docs-theme";
+        const SCRIPT_URLS = {
+          hljs: "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js",
+          mermaid: "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.min.js",
+        };
+
+        function currentTheme() {
+          return (
+            html.getAttribute("data-theme") ||
+            (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+          );
+        }
+
+        function applyTheme(theme, persist) {
+          html.setAttribute("data-theme", theme);
+          if (persist) {
+            try {
+              localStorage.setItem(STORAGE_KEY, theme);
+            } catch (e) {}
+          }
+          updateToggle(theme);
+          if (window.mermaid) reinitMermaid(theme);
+        }
+
+        function initTheme() {
+          let stored = null;
+          try {
+            stored = localStorage.getItem(STORAGE_KEY);
+          } catch (e) {}
+          if (stored === "light" || stored === "dark") {
+            html.setAttribute("data-theme", stored);
+          }
+        }
+        initTheme();
+
+        function ensureToggle() {
+          let btn = document.querySelector(".theme-toggle");
+          if (btn) return btn;
+          btn = document.createElement("button");
+          btn.className = "theme-toggle";
+          btn.type = "button";
+          btn.setAttribute("aria-label", "Toggle theme");
+          btn.addEventListener("click", () => {
+            const next = currentTheme() === "dark" ? "light" : "dark";
+            applyTheme(next, true);
+          });
+          const head = document.querySelector(".doc-head");
+          if (head) {
+            head.appendChild(btn);
+          } else {
+            btn.style.position = "fixed";
+            btn.style.top = "16px";
+            btn.style.right = "16px";
+            btn.style.zIndex = "100";
+            document.body.appendChild(btn);
+          }
+          return btn;
+        }
+
+        function updateToggle(theme) {
+          const btn = ensureToggle();
+          btn.innerHTML =
+            theme === "dark"
+              ? '<span class="ico">☀</span><span>Light</span>'
+              : '<span class="ico">☾</span><span>Dark</span>';
+        }
+
+        function buildTOC() {
+          const aside = document.querySelector(".toc-aside");
+          if (!aside) return;
+          const headings = document.querySelectorAll("main h2, main h3");
+          if (!headings.length || aside.dataset.manual === "true") return;
+
+          const usedIds = new Set();
+          let html_ = "<h4>On this page</h4><ul>";
+          let depth = 2;
+          headings.forEach((heading, index) => {
+            if (!heading.id) {
+              const base =
+                heading.textContent
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-|-$/g, "") || `section-${index + 1}`;
+              let id = base;
+              let suffix = 2;
+              while (usedIds.has(id) || document.getElementById(id)) {
+                id = `${base}-${suffix}`;
+                suffix += 1;
+              }
+              heading.id = id;
+            }
+            usedIds.add(heading.id);
+
+            const level = heading.tagName === "H2" ? 2 : 3;
+            if (level === 3 && depth === 2) {
+              html_ += "<ul>";
+              depth = 3;
+            } else if (level === 2 && depth === 3) {
+              html_ += "</ul>";
+              depth = 2;
+            }
+            html_ += `<li><a href="#${heading.id}">${heading.textContent}</a></li>`;
+          });
+          if (depth === 3) html_ += "</ul>";
+          html_ += "</ul>";
+          aside.innerHTML = html_;
+
+          if (!("IntersectionObserver" in window)) return;
+          const links = aside.querySelectorAll("a[href^='#']");
+          const idToLink = {};
+          links.forEach((link) => {
+            idToLink[link.getAttribute("href").slice(1)] = link;
+          });
+          const observer = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                const link = idToLink[entry.target.id];
+                if (!link || !entry.isIntersecting) return;
+                links.forEach((item) => item.classList.remove("active"));
+                link.classList.add("active");
+              });
+            },
+            { rootMargin: "-20% 0px -70% 0px" },
+          );
+          headings.forEach((heading) => observer.observe(heading));
+        }
+
+        function mermaidThemeVars(theme) {
+          if (theme === "dark") {
+            return {
+              background: "#2c241a",
+              primaryColor: "#2a3d50",
+              primaryBorderColor: "#8cb6d8",
+              primaryTextColor: "#ede2c7",
+              secondaryColor: "#4d3220",
+              secondaryBorderColor: "#e89867",
+              secondaryTextColor: "#ede2c7",
+              tertiaryColor: "#18130c",
+              tertiaryBorderColor: "#3a3127",
+              tertiaryTextColor: "#ede2c7",
+              lineColor: "#a89a7e",
+              textColor: "#ede2c7",
+              mainBkg: "#2a3d50",
+              nodeBorder: "#8cb6d8",
+              clusterBkg: "#18130c",
+              clusterBorder: "#3a3127",
+              edgeLabelBackground: "#2c241a",
+              fontFamily: "Inter, system-ui, sans-serif",
+            };
+          }
+          return {
+            background: "#faf3e0",
+            primaryColor: "#cfdcea",
+            primaryBorderColor: "#2c5f8d",
+            primaryTextColor: "#2b2620",
+            secondaryColor: "#f1d9c2",
+            secondaryBorderColor: "#c96a2c",
+            secondaryTextColor: "#2b2620",
+            tertiaryColor: "#ebe0c4",
+            tertiaryBorderColor: "#d9cfb8",
+            tertiaryTextColor: "#2b2620",
+            lineColor: "#6f6354",
+            textColor: "#2b2620",
+            mainBkg: "#cfdcea",
+            nodeBorder: "#2c5f8d",
+            clusterBkg: "#ebe0c4",
+            clusterBorder: "#d9cfb8",
+            edgeLabelBackground: "#faf3e0",
+            fontFamily: "Inter, system-ui, sans-serif",
+          };
+        }
+
+        function configureMermaid(theme) {
+          window.mermaid.initialize({
+            startOnLoad: false,
+            theme: "base",
+            themeVariables: mermaidThemeVars(theme),
+            securityLevel: "strict",
+            flowchart: { curve: "basis" },
+          });
+        }
+
+        function renderMermaid() {
+          if (!window.mermaid) return;
+          const blocks = document.querySelectorAll("pre.mermaid");
+          blocks.forEach((element, index) => {
+            if (!element.dataset.source) element.dataset.source = element.textContent;
+            element.textContent = element.dataset.source;
+            element.removeAttribute("data-processed");
+            if (!element.id) element.id = `mmd-${index}`;
+          });
+          const result = window.mermaid.run({ nodes: blocks });
+          if (result && typeof result.catch === "function") result.catch(() => {});
+        }
+
+        function initMermaid() {
+          if (!window.mermaid) return;
+          configureMermaid(currentTheme());
+          renderMermaid();
+        }
+
+        function reinitMermaid(theme) {
+          configureMermaid(theme);
+          renderMermaid();
+        }
+
+        function initHljs() {
+          if (!window.hljs) return;
+          document.querySelectorAll("pre code").forEach((block) => {
+            if (block.dataset.highlighted) return;
+            const language = (block.className.match(/language-([a-z0-9-]+)/) || [])[1];
+            try {
+              window.hljs.highlightElement(block);
+            } catch (e) {
+              block.className = "";
+              window.hljs.highlightElement(block);
+            }
+            block.dataset.highlighted = "1";
+            if (language) block.parentElement.setAttribute("data-lang", language);
+          });
+        }
+
+        function loadScript(name) {
+          return new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            const timer = window.setTimeout(() => {
+              script.remove();
+              reject(new Error(`${name} load timed out`));
+            }, 10000);
+            script.src = SCRIPT_URLS[name];
+            script.async = true;
+            script.dataset.htmlDocsDependency = name;
+            script.addEventListener(
+              "load",
+              () => {
+                window.clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+            script.addEventListener(
+              "error",
+              () => {
+                window.clearTimeout(timer);
+                reject(new Error(`${name} failed to load`));
+              },
+              { once: true },
+            );
+            document.head.appendChild(script);
+          });
+        }
+
+        function loadOptionalEnhancements() {
+          if (document.querySelector("pre code")) {
+            if (window.hljs) initHljs();
+            else
+              loadScript("hljs")
+                .then(initHljs)
+                .catch(() => {});
+          }
+          if (document.querySelector("pre.mermaid")) {
+            if (window.mermaid) initMermaid();
+            else
+              loadScript("mermaid")
+                .then(initMermaid)
+                .catch(() => {});
+          }
+        }
+
+        function boot() {
+          updateToggle(currentTheme());
+          buildTOC();
+          loadOptionalEnhancements();
+        }
+
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", boot);
+        } else {
+          boot();
+        }
+      })();
+    </script>
+  </body>
+</html>

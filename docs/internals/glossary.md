@@ -42,6 +42,19 @@ A single user-to-assistant work cycle inside a thread. It starts with user input
 
 A user-visible log item attached to a thread. In [the contracts][1], activities cover important non-message events like approvals, tool actions, and failures. They are projected into thread state in [projector.ts][4].
 
+#### Thread-origin message
+
+A user-role message that one provider sends from another T3 Code thread. Its optional structured
+origin stores source project and thread IDs plus title snapshots. The timeline shows the saved
+source label, while the provider reactor adds a source header only to provider input. See
+[providers.md][16].
+
+#### Thread completion notice
+
+A structured system message in a sender thread. It records that a task sent to a child thread
+completed, failed, or was interrupted. It links to the target thread but does not copy the target
+answer. The sender or user reads that answer through the target thread. See [providers.md][16].
+
 ### Orchestration
 
 Orchestration is the server-side domain layer that turns runtime activity into stable app state. The main entry point is [OrchestrationEngine.ts][7], with core logic in [decider.ts][8] and [projector.ts][4].

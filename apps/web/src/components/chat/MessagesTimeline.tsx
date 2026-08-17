@@ -3,6 +3,7 @@ import {
   type MessageId,
   type ScopedThreadRef,
   type ServerProviderSkill,
+  type ThreadId,
   type TurnId,
 } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -14,6 +15,7 @@ import {
 
 const EMPTY_AGENT_PANEL_MODEL = emptyAgentPanelModel();
 const NOOP_OPEN_AGENTS = () => {};
+const NOOP_OPEN_THREAD = (_threadId: ThreadId) => {};
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import {
   createContext,
@@ -145,6 +147,7 @@ interface TimelineRowSharedState {
   onToggleWorkGroup: (groupId: string, anchorKey: string) => void;
   agentPanelModel: AgentPanelModel;
   onOpenAgents: () => void;
+  onOpenThread: (threadId: ThreadId) => void;
 }
 
 interface TimelineRowActivityState {
@@ -205,6 +208,7 @@ const TIMELINE_MAINTAIN_SCROLL_AT_END = {
 interface MessagesTimelineProps {
   agentPanelModel?: AgentPanelModel;
   onOpenAgents?: () => void;
+  onOpenThread?: (threadId: ThreadId) => void;
   isWorking: boolean;
   workingStepLabel?: string | null;
   activeTurnInProgress: boolean;
@@ -255,6 +259,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   activeTurnStartedAt,
   agentPanelModel = EMPTY_AGENT_PANEL_MODEL,
   onOpenAgents = NOOP_OPEN_AGENTS,
+  onOpenThread = NOOP_OPEN_THREAD,
   listRef,
   timelineEntries,
   latestTurn,
@@ -518,6 +523,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onToggleWorkGroup,
       agentPanelModel,
       onOpenAgents,
+      onOpenThread,
     }),
     [
       timestampFormat,
@@ -534,6 +540,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onToggleWorkGroup,
       agentPanelModel,
       onOpenAgents,
+      onOpenThread,
     ],
   );
   const activityState = useMemo<TimelineRowActivityState>(
@@ -946,6 +953,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />
       ) : null}
+      {row.kind === "message" && row.message.threadCompletion !== undefined ? (
+        <ThreadCompletionTimelineRow row={row} />
+      ) : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "turn-plan" ? <TurnPlanTimelineRow row={row} /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
@@ -953,8 +963,41 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   );
 });
 
+function ThreadCompletionTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const ctx = use(TimelineRowCtx);
+  const completion = row.message.threadCompletion;
+  const origin = row.message.origin;
+  if (completion === undefined || origin === undefined) return null;
+  const outcome =
+    completion.outcome === "completed"
+      ? "completed"
+      : completion.outcome === "failed"
+        ? "failed"
+        : "was interrupted";
+  return (
+    <div className="mx-auto flex w-full max-w-3xl items-center gap-3 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-sm">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
+        <CheckIcon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{origin.threadTitle}</span>
+        <span className="block text-muted-foreground text-xs">Child thread {outcome}</span>
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="shrink-0"
+        onClick={() => ctx.onOpenThread(completion.targetThreadId)}
+      >
+        Open thread
+      </Button>
+    </div>
+  );
+}
+
 function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const origin = row.message.origin;
   const userImages = row.message.attachments ?? [];
   const displayedUserMessage = deriveDisplayedUserMessageState(row.message.text);
   const terminalContexts = displayedUserMessage.contexts;
@@ -977,6 +1020,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
 
   return (
     <div className="group flex flex-col items-end gap-1">
+      {origin !== undefined ? (
+        <button
+          type="button"
+          className="max-w-[80%] truncate pe-1 text-right text-muted-foreground text-xs hover:text-foreground"
+          title={`Open ${origin.projectTitle} / ${origin.threadTitle}`}
+          onClick={() => ctx.onOpenThread(origin.threadId)}
+        >
+          From {origin.projectTitle} / {origin.threadTitle}
+        </button>
+      ) : null}
       <div className="relative max-w-[80%] rounded-2xl bg-message p-3 text-message-foreground">
         {regularImages.length > 0 && (
           <div className="mb-2 grid max-w-[420px] grid-cols-2 gap-2">
