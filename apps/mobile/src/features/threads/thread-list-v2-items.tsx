@@ -54,6 +54,7 @@ const STATUS_LABEL_BY_STATUS: Partial<
   input: { label: "Input", className: "text-indigo-600 dark:text-indigo-300" },
   working: { label: "Working", className: "text-sky-600 dark:text-sky-400" },
   failed: { label: "Failed", className: "text-red-700 dark:text-red-300" },
+  result: { label: "Result", className: "text-emerald-700 dark:text-emerald-300" },
 };
 
 function threadTimeLabel(thread: EnvironmentThreadShell): string {

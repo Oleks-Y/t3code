@@ -252,11 +252,34 @@ export type OrchestrationProject = typeof OrchestrationProject.Type;
 export const OrchestrationMessageRole = Schema.Literals(["user", "assistant", "system"]);
 export type OrchestrationMessageRole = typeof OrchestrationMessageRole.Type;
 
+export const ThreadMessageOrigin = Schema.Struct({
+  kind: Schema.Literal("thread"),
+  threadId: ThreadId,
+  projectId: ProjectId,
+  threadTitle: TrimmedNonEmptyString,
+  projectTitle: TrimmedNonEmptyString,
+});
+export type ThreadMessageOrigin = typeof ThreadMessageOrigin.Type;
+
+export const ThreadCompletionOutcome = Schema.Literals(["completed", "failed", "interrupted"]);
+export type ThreadCompletionOutcome = typeof ThreadCompletionOutcome.Type;
+
+export const ThreadCompletionNotice = Schema.Struct({
+  delegationId: MessageId,
+  targetMessageId: MessageId,
+  targetThreadId: ThreadId,
+  outcome: ThreadCompletionOutcome,
+  completedAt: IsoDateTime,
+});
+export type ThreadCompletionNotice = typeof ThreadCompletionNotice.Type;
+
 export const OrchestrationMessage = Schema.Struct({
   id: MessageId,
   role: OrchestrationMessageRole,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  origin: Schema.optional(ThreadMessageOrigin),
+  threadCompletion: Schema.optional(ThreadCompletionNotice),
   turnId: Schema.NullOr(TurnId),
   streaming: Schema.Boolean,
   createdAt: IsoDateTime,
@@ -350,7 +373,7 @@ export const OrchestrationThreadActivity = Schema.Struct({
 });
 export type OrchestrationThreadActivity = typeof OrchestrationThreadActivity.Type;
 
-const OrchestrationLatestTurnState = Schema.Literals([
+export const OrchestrationLatestTurnState = Schema.Literals([
   "running",
   "interrupted",
   "completed",
@@ -419,6 +442,7 @@ export const OrchestrationThread = Schema.Struct({
   activities: Schema.Array(OrchestrationThreadActivity),
   checkpoints: Schema.Array(OrchestrationCheckpointSummary),
   session: Schema.NullOr(OrchestrationSession),
+  latestThreadCompletionAt: Schema.optional(Schema.NullOr(IsoDateTime)),
 });
 export type OrchestrationThread = typeof OrchestrationThread.Type;
 
@@ -471,6 +495,7 @@ export const OrchestrationThreadShell = Schema.Struct({
   titleRegeneration: Schema.optional(Schema.NullOr(ThreadTitleRegeneration)),
   session: Schema.NullOr(OrchestrationSession),
   latestUserMessageAt: Schema.NullOr(IsoDateTime),
+  latestThreadCompletionAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   hasPendingApprovals: Schema.Boolean,
   hasPendingUserInput: Schema.Boolean,
   hasActionableProposedPlan: Schema.Boolean,
@@ -840,6 +865,9 @@ export const ThreadTurnStartCommand = Schema.Struct({
   ),
   bootstrap: Schema.optional(ThreadTurnStartBootstrap),
   sourceProposedPlan: Schema.optional(SourceProposedPlanReference),
+  // Server-only. MCP handlers derive this from their credential scope; it is
+  // deliberately absent from ClientThreadTurnStartCommand below.
+  sourceThreadId: Schema.optional(ThreadId),
   createdAt: IsoDateTime,
 });
 
@@ -1037,6 +1065,19 @@ const ThreadTitleRegenerationCompleteCommand = Schema.Struct({
   title: Schema.optional(TrimmedNonEmptyString),
 });
 
+const ThreadDelegationNotifyCommand = Schema.Struct({
+  type: Schema.Literal("thread.delegation.notify"),
+  commandId: CommandId,
+  threadId: ThreadId,
+  messageId: MessageId,
+  delegationId: MessageId,
+  targetMessageId: MessageId,
+  targetThreadId: ThreadId,
+  outcome: ThreadCompletionOutcome,
+  completedAt: IsoDateTime,
+  createdAt: IsoDateTime,
+});
+
 const InternalOrchestrationCommand = Schema.Union([
   ThreadSessionSetCommand,
   ThreadMessageAssistantDeltaCommand,
@@ -1046,6 +1087,7 @@ const InternalOrchestrationCommand = Schema.Union([
   ThreadActivityAppendCommand,
   ThreadRevertCompleteCommand,
   ThreadTitleRegenerationCompleteCommand,
+  ThreadDelegationNotifyCommand,
 ]);
 export type InternalOrchestrationCommand = typeof InternalOrchestrationCommand.Type;
 
@@ -1238,6 +1280,8 @@ export const ThreadMessageSentPayload = Schema.Struct({
   role: OrchestrationMessageRole,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(ChatAttachment)),
+  origin: Schema.optional(ThreadMessageOrigin),
+  threadCompletion: Schema.optional(ThreadCompletionNotice),
   turnId: Schema.NullOr(TurnId),
   streaming: Schema.Boolean,
   createdAt: IsoDateTime,

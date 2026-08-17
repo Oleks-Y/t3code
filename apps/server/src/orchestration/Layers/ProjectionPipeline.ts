@@ -16,6 +16,7 @@ import * as SqlClient from "effect/unstable/sql/SqlClient";
 import { toPersistenceSqlError, type ProjectionRepositoryError } from "../../persistence/Errors.ts";
 import { OrchestrationEventStore } from "../../persistence/Services/OrchestrationEventStore.ts";
 import { ProjectionPendingApprovalRepository } from "../../persistence/Services/ProjectionPendingApprovals.ts";
+import { ProjectionThreadDelegationRepository } from "../../persistence/Services/ProjectionThreadDelegations.ts";
 import { ProjectionProjectRepository } from "../../persistence/Services/ProjectionProjects.ts";
 import { ProjectionStateRepository } from "../../persistence/Services/ProjectionState.ts";
 import { ProjectionThreadActivityRepository } from "../../persistence/Services/ProjectionThreadActivities.ts";
@@ -35,6 +36,7 @@ import {
 } from "../../persistence/Services/ProjectionTurns.ts";
 import { ProjectionThreadRepository } from "../../persistence/Services/ProjectionThreads.ts";
 import { ProjectionPendingApprovalRepositoryLive } from "../../persistence/Layers/ProjectionPendingApprovals.ts";
+import { ProjectionThreadDelegationRepositoryLive } from "../../persistence/Layers/ProjectionThreadDelegations.ts";
 import { ProjectionProjectRepositoryLive } from "../../persistence/Layers/ProjectionProjects.ts";
 import { ProjectionStateRepositoryLive } from "../../persistence/Layers/ProjectionState.ts";
 import { ProjectionThreadActivityRepositoryLive } from "../../persistence/Layers/ProjectionThreadActivities.ts";
@@ -65,6 +67,7 @@ export const ORCHESTRATION_PROJECTOR_NAMES = {
   threadTurns: "projection.thread-turns",
   checkpoints: "projection.checkpoints",
   pendingApprovals: "projection.pending-approvals",
+  threadDelegations: "projection.thread-delegations",
 } as const;
 
 type ProjectorName =
@@ -480,6 +483,7 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
     const projectionThreadSessionRepository = yield* ProjectionThreadSessionRepository;
     const projectionTurnRepository = yield* ProjectionTurnRepository;
     const projectionPendingApprovalRepository = yield* ProjectionPendingApprovalRepository;
+    const projectionThreadDelegationRepository = yield* ProjectionThreadDelegationRepository;
 
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -863,6 +867,9 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
           }
           yield* projectionThreadRepository.upsert({
             ...existingRow.value,
+            ...(event.type === "thread.message-sent" && event.payload.threadCompletion !== undefined
+              ? { latestThreadCompletionAt: event.payload.threadCompletion.completedAt }
+              : {}),
             updatedAt: event.occurredAt,
           });
           yield* refreshThreadShellSummary(event.payload.threadId);
@@ -979,6 +986,16 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
             role: event.payload.role,
             text: nextText,
             ...(nextAttachments !== undefined ? { attachments: [...nextAttachments] } : {}),
+            ...(event.payload.origin !== undefined
+              ? { origin: event.payload.origin }
+              : previousMessage?.origin !== undefined
+                ? { origin: previousMessage.origin }
+                : {}),
+            ...(event.payload.threadCompletion !== undefined
+              ? { threadCompletion: event.payload.threadCompletion }
+              : previousMessage?.threadCompletion !== undefined
+                ? { threadCompletion: previousMessage.threadCompletion }
+                : {}),
             isStreaming: event.payload.streaming,
             createdAt: previousMessage?.createdAt ?? event.payload.createdAt,
             updatedAt: event.payload.updatedAt,
@@ -1482,6 +1499,76 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
 
     const applyCheckpointsProjection: ProjectorDefinition["apply"] = () => Effect.void;
 
+    const applyThreadDelegationsProjection: ProjectorDefinition["apply"] = Effect.fn(
+      "applyThreadDelegationsProjection",
+    )(function* (event, _attachmentSideEffects) {
+      switch (event.type) {
+        case "thread.turn-start-requested": {
+          const message = yield* projectionThreadMessageRepository.getByMessageId({
+            messageId: event.payload.messageId,
+          });
+          if (Option.isNone(message) || message.value.origin === undefined) {
+            return;
+          }
+          yield* projectionThreadDelegationRepository.upsert({
+            delegationId: event.payload.messageId,
+            sourceThreadId: message.value.origin.threadId,
+            targetThreadId: event.payload.threadId,
+            targetMessageId: event.payload.messageId,
+            targetTurnId: null,
+            state: "pending",
+            requestedAt: event.payload.createdAt,
+            completedAt: null,
+            notifiedAt: null,
+          });
+          return;
+        }
+
+        case "thread.session-set": {
+          const status = event.payload.session.status;
+          if (status === "starting" || status === "running") {
+            yield* projectionThreadDelegationRepository.markRunningByTarget({
+              targetThreadId: event.payload.threadId,
+              targetTurnId: event.payload.session.activeTurnId,
+              observedAt: event.payload.session.updatedAt,
+            });
+            return;
+          }
+          const outcome =
+            status === "idle" || status === "ready"
+              ? "completed"
+              : status === "error"
+                ? "failed"
+                : "interrupted";
+          yield* projectionThreadDelegationRepository.settleByTarget({
+            targetThreadId: event.payload.threadId,
+            outcome,
+            completedAt: event.payload.session.updatedAt,
+          });
+          return;
+        }
+
+        case "thread.message-sent":
+          if (event.payload.threadCompletion !== undefined) {
+            yield* projectionThreadDelegationRepository.markNotified({
+              delegationId: event.payload.threadCompletion.delegationId,
+              notifiedAt: event.payload.createdAt,
+            });
+          }
+          return;
+
+        case "thread.deleted":
+          yield* projectionThreadDelegationRepository.discardByThread({
+            threadId: event.payload.threadId,
+            discardedAt: event.payload.deletedAt,
+          });
+          return;
+
+        default:
+          return;
+      }
+    });
+
     const applyPendingApprovalsProjection: ProjectorDefinition["apply"] = Effect.fn(
       "applyPendingApprovalsProjection",
     )(function* (event, _attachmentSideEffects) {
@@ -1640,6 +1727,10 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
         apply: applyPendingApprovalsProjection,
       },
       {
+        name: ORCHESTRATION_PROJECTOR_NAMES.threadDelegations,
+        apply: applyThreadDelegationsProjection,
+      },
+      {
         name: ORCHESTRATION_PROJECTOR_NAMES.threads,
         apply: applyThreadsProjection,
       },
@@ -1745,5 +1836,6 @@ export const OrchestrationProjectionPipelineLive = Layer.effect(
   Layer.provideMerge(ProjectionThreadSessionRepositoryLive),
   Layer.provideMerge(ProjectionTurnRepositoryLive),
   Layer.provideMerge(ProjectionPendingApprovalRepositoryLive),
+  Layer.provideMerge(ProjectionThreadDelegationRepositoryLive),
   Layer.provideMerge(ProjectionStateRepositoryLive),
 );

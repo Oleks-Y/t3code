@@ -150,6 +150,24 @@ describe("resolveThreadListV2Status", () => {
       "ready",
     );
   });
+
+  it("shows a result until the user sends a newer message", () => {
+    const resultThread = makeThread({
+      id: ThreadId.make("t-result"),
+      title: "Result",
+      latestThreadCompletionAt: "2026-06-02T00:01:00.000Z",
+      latestUserMessageAt: "2026-06-02T00:00:00.000Z",
+    });
+    expect(resolveThreadListV2Status(resultThread)).toBe("result");
+    expect(
+      resolveThreadListV2Status(
+        makeThread({
+          ...resultThread,
+          latestUserMessageAt: "2026-06-02T00:02:00.000Z",
+        }),
+      ),
+    ).toBe("ready");
+  });
 });
 
 describe("resolveThreadListV2SwipeActions", () => {

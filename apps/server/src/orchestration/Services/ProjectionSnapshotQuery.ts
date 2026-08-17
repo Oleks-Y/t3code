@@ -21,6 +21,7 @@ import type {
   OrchestrationThreadShell,
   ProjectId,
   ThreadId,
+  ThreadReadResult,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import type * as Option from "effect/Option";
@@ -186,6 +187,13 @@ export interface ProjectionSnapshotQueryShape {
     threadId: ThreadId,
     window?: OrchestrationThreadDetailWindow,
   ) => Effect.Effect<Option.Option<OrchestrationThreadDetailSnapshot>, ProjectionRepositoryError>;
+
+  /** Read one bounded transcript page, including archived threads. */
+  readonly getThreadTranscriptPage: (
+    threadId: ThreadId,
+    turnLimit: number,
+    beforeCursor?: string,
+  ) => Effect.Effect<Option.Option<ThreadReadResult>, ProjectionRepositoryError>;
 }
 
 /**

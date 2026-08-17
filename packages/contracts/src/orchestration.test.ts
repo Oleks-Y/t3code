@@ -24,6 +24,8 @@ import {
   ThreadTurnDiff,
   ThreadTurnStartRequestedPayload,
   isProviderSendTurnSupportedImageMimeType,
+  OrchestrationMessage,
+  ClientOrchestrationCommand,
 } from "./orchestration.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
 
@@ -53,6 +55,8 @@ function getOptionValue(
 const decodeThreadCreatedPayload = Schema.decodeUnknownEffect(ThreadCreatedPayload);
 const decodeOrchestrationCommand = Schema.decodeUnknownEffect(OrchestrationCommand);
 const decodeOrchestrationEvent = Schema.decodeUnknownEffect(OrchestrationEvent);
+const decodeOrchestrationMessage = Schema.decodeUnknownEffect(OrchestrationMessage);
+const decodeClientOrchestrationCommand = Schema.decodeUnknownEffect(ClientOrchestrationCommand);
 const decodeThreadMetaUpdatedPayload = Schema.decodeUnknownEffect(ThreadMetaUpdatedPayload);
 
 it.effect("parses turn diff input when fromTurnCount <= toTurnCount", () =>
@@ -942,3 +946,85 @@ it("isProviderSendTurnSupportedImageMimeType accepts raster formats and rejects 
   assert.strictEqual(isProviderSendTurnSupportedImageMimeType("IMAGE/JPEG"), true);
   assert.strictEqual(isProviderSendTurnSupportedImageMimeType("image/svg+xml"), false);
 });
+
+it.effect("thread message origin remains optional for historical messages", () =>
+  Effect.gen(function* () {
+    const historical = yield* decodeOrchestrationMessage({
+      id: "message-old",
+      role: "user",
+      text: "Historical message",
+      turnId: null,
+      streaming: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    assert.strictEqual(historical.origin, undefined);
+    assert.strictEqual(historical.threadCompletion, undefined);
+
+    const withOrigin = yield* decodeOrchestrationMessage({
+      ...historical,
+      origin: {
+        kind: "thread",
+        threadId: "thread-source",
+        projectId: "project-source",
+        threadTitle: "Source thread",
+        projectTitle: "Source project",
+      },
+    });
+    assert.deepStrictEqual(withOrigin.origin, {
+      kind: "thread",
+      threadId: "thread-source",
+      projectId: "project-source",
+      threadTitle: "Source thread",
+      projectTitle: "Source project",
+    });
+  }),
+);
+
+it.effect("completion notices are internal commands with structured message metadata", () =>
+  Effect.gen(function* () {
+    const internal = yield* decodeOrchestrationCommand({
+      type: "thread.delegation.notify",
+      commandId: "thread-delegation-notify:message-child",
+      threadId: "thread-source",
+      messageId: "thread-delegation-notice:message-child",
+      delegationId: "message-child",
+      targetMessageId: "message-child",
+      targetThreadId: "thread-child",
+      outcome: "completed",
+      completedAt: "2026-01-01T00:01:00.000Z",
+      createdAt: "2026-01-01T00:01:00.000Z",
+    });
+    assert.strictEqual(internal.type, "thread.delegation.notify");
+
+    const clientAttempt = yield* Effect.exit(
+      decodeClientOrchestrationCommand({
+        type: "thread.delegation.notify",
+        commandId: "forged",
+        threadId: "thread-source",
+      }),
+    );
+    assert.strictEqual(clientAttempt._tag, "Failure");
+  }),
+);
+
+it.effect("client turn commands cannot carry a trusted source thread", () =>
+  Effect.gen(function* () {
+    const command = yield* decodeClientOrchestrationCommand({
+      type: "thread.turn.start",
+      commandId: "command-client-origin",
+      threadId: "thread-target",
+      sourceThreadId: "thread-forged",
+      message: {
+        messageId: "message-client-origin",
+        role: "user",
+        text: "Hello",
+        attachments: [],
+      },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    assert.strictEqual("sourceThreadId" in command, false);
+  }),
+);

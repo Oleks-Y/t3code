@@ -10,6 +10,7 @@ import {
   PreviewViewportSize,
 } from "./preview.ts";
 import { ProviderInstanceId } from "./providerInstance.ts";
+import { McpCapabilityUnavailableError } from "./mcp.ts";
 
 const BoundedUrl = Schema.String.check(Schema.isTrimmed())
   .check(Schema.isNonEmpty())
@@ -857,6 +858,7 @@ export class PreviewAutomationMalformedResponseError extends Schema.TaggedErrorC
 }
 
 export const PreviewAutomationError = Schema.Union([
+  McpCapabilityUnavailableError,
   PreviewAutomationUnavailableError,
   PreviewAutomationNoAvailableHostError,
   PreviewAutomationUnsupportedClientError,

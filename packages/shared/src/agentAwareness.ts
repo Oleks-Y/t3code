@@ -40,6 +40,8 @@ export interface ProjectThreadAwarenessInput {
     | "updatedAt"
     | "hasPendingApprovals"
     | "hasPendingUserInput"
+    | "latestThreadCompletionAt"
+    | "latestUserMessageAt"
   >;
 }
 
@@ -59,19 +61,33 @@ export function projectThreadAwareness(
     return null;
   }
 
-  const detail = detailForPhase(phase, thread);
+  const childResult = hasLatestChildResult(thread);
+  const detail = childResult
+    ? "Open the sender thread to review the child result."
+    : detailForPhase(phase, thread);
   return {
     environmentId,
     threadId: thread.id,
     projectTitle: project.title,
     threadTitle: thread.title,
     phase,
-    headline: headlineForPhase(phase),
+    headline: childResult ? "Child thread finished" : headlineForPhase(phase),
     ...(detail === undefined ? {} : { detail }),
     modelTitle: thread.modelSelection.model,
     updatedAt: thread.updatedAt,
     deepLink: buildAgentAwarenessDeepLink({ environmentId, threadId: thread.id }),
   };
+}
+
+function hasLatestChildResult(thread: ProjectThreadAwarenessInput["thread"]): boolean {
+  const childCompletedAt = Date.parse(thread.latestThreadCompletionAt ?? "");
+  if (!Number.isFinite(childCompletedAt)) return false;
+  const ownCompletedAt = Date.parse(thread.latestTurn?.completedAt ?? "");
+  const latestUserMessageAt = Date.parse(thread.latestUserMessageAt ?? "");
+  return (
+    (!Number.isFinite(ownCompletedAt) || childCompletedAt > ownCompletedAt) &&
+    (!Number.isFinite(latestUserMessageAt) || childCompletedAt > latestUserMessageAt)
+  );
 }
 
 function resolveThreadAwarenessPhase(
@@ -91,6 +107,9 @@ function resolveThreadAwarenessPhase(
   }
   if (thread.session?.status === "running" || thread.latestTurn?.state === "running") {
     return "running";
+  }
+  if (hasLatestChildResult(thread)) {
+    return "completed";
   }
   if (thread.latestTurn?.state === "completed") {
     return "completed";

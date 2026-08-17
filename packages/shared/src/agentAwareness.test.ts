@@ -29,6 +29,8 @@ function thread(
   | "updatedAt"
   | "hasPendingApprovals"
   | "hasPendingUserInput"
+  | "latestThreadCompletionAt"
+  | "latestUserMessageAt"
 > {
   return {
     id: "thread-1" as ThreadId,
@@ -39,6 +41,8 @@ function thread(
     updatedAt: NOW,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
+    latestThreadCompletionAt: null,
+    latestUserMessageAt: null,
     ...overrides,
   };
 }
@@ -176,5 +180,32 @@ describe("projectThreadAwareness", () => {
       headline: "Agent failed",
       detail: "Provider process exited.",
     });
+  });
+
+  it("projects a child result until the user sends a newer message", () => {
+    const result = projectThreadAwareness({
+      environmentId: "env-1" as EnvironmentId,
+      project,
+      thread: thread({
+        latestThreadCompletionAt: "2026-05-22T12:01:00.000Z",
+      }),
+    });
+
+    expect(result).toMatchObject({
+      phase: "completed",
+      headline: "Child thread finished",
+      detail: "Open the sender thread to review the child result.",
+    });
+
+    expect(
+      projectThreadAwareness({
+        environmentId: "env-1" as EnvironmentId,
+        project,
+        thread: thread({
+          latestThreadCompletionAt: "2026-05-22T12:01:00.000Z",
+          latestUserMessageAt: "2026-05-22T12:02:00.000Z",
+        }),
+      }),
+    ).toBeNull();
   });
 });

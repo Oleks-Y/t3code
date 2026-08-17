@@ -1298,6 +1298,18 @@ function ChatViewContent(props: ChatViewProps) {
   );
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
+  const openThreadMessageOrigin = useCallback(
+    (sourceThreadId: ThreadId) => {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: {
+          environmentId: String(environmentId),
+          threadId: String(sourceThreadId),
+        },
+      });
+    },
+    [environmentId, navigate],
+  );
   const { resolvedTheme } = useTheme();
   // Granular store selectors — avoid subscribing to prompt changes.
   const composerRuntimeMode = useComposerDraftStore(
@@ -1695,7 +1707,13 @@ function ChatViewContent(props: ChatViewProps) {
   // lands later still gets its signal (markThreadVisited never moves the
   // timestamp backwards).
   useEffect(() => {
-    const completedAt = serverThread?.latestTurn?.completedAt;
+    const completionCandidates = [
+      serverThread?.latestTurn?.completedAt,
+      serverThread?.latestThreadCompletionAt,
+    ].filter((value): value is string => value != null && !Number.isNaN(Date.parse(value)));
+    const completedAt = completionCandidates.toSorted(
+      (left, right) => Date.parse(right) - Date.parse(left),
+    )[0];
     if (!serverThread?.id || !completedAt) return;
     markThreadVisited(
       scopedThreadKey(scopeThreadRef(serverThread.environmentId, serverThread.id)),
@@ -1706,6 +1724,7 @@ function ChatViewContent(props: ChatViewProps) {
     serverThread?.environmentId,
     serverThread?.id,
     serverThread?.latestTurn?.completedAt,
+    serverThread?.latestThreadCompletionAt,
   ]);
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {
@@ -6303,6 +6322,7 @@ function ChatViewContent(props: ChatViewProps) {
               <MessagesTimeline
                 agentPanelModel={agentPanelModel}
                 onOpenAgents={addAgentsSurface}
+                onOpenThread={openThreadMessageOrigin}
                 key={activeThread.id}
                 isWorking={isWorking}
                 workingStepLabel={workingStepLabel}

@@ -122,6 +122,7 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
           turn_id,
           role,
           text,
+          origin_json,
           is_streaming,
           created_at,
           updated_at
@@ -132,6 +133,7 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
           'turn-1',
           'assistant',
           'hello from projection',
+          '{"kind":"thread","threadId":"thread-source","projectId":"project-source","threadTitle":"Source thread","projectTitle":"Source project"}',
           0,
           '2026-02-24T00:00:04.000Z',
           '2026-02-24T00:00:05.000Z'
@@ -327,11 +329,19 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
           pinOrderKey: "gm",
           titleRegeneration: null,
           deletedAt: null,
+          latestThreadCompletionAt: null,
           messages: [
             {
               id: asMessageId("message-1"),
               role: "assistant",
               text: "hello from projection",
+              origin: {
+                kind: "thread",
+                threadId: ThreadId.make("thread-source"),
+                projectId: asProjectId("project-source"),
+                threadTitle: "Source thread",
+                projectTitle: "Source project",
+              },
               turnId: asTurnId("turn-1"),
               streaming: false,
               createdAt: "2026-02-24T00:00:04.000Z",
@@ -455,6 +465,7 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
             updatedAt: "2026-02-24T00:00:07.000Z",
           },
           latestUserMessageAt: "2026-02-24T00:00:04.000Z",
+          latestThreadCompletionAt: null,
           hasPendingApprovals: true,
           hasPendingUserInput: false,
           hasActionableProposedPlan: false,
@@ -467,6 +478,22 @@ projectionSnapshotLayer("ProjectionSnapshotQuery", (it) => {
       assert.equal(threadDetail._tag, "Some");
       if (threadDetail._tag === "Some") {
         assert.deepEqual(threadDetail.value, snapshot.threads[0]);
+      }
+
+      const readTranscript = snapshotQuery.getThreadTranscriptPage;
+      assert.isDefined(readTranscript);
+      const transcript = yield* readTranscript(ThreadId.make("thread-1"), 3);
+      assert.equal(transcript._tag, "Some");
+      if (transcript._tag === "Some") {
+        assert.equal(transcript.value.thread.projectTitle, "Project 1");
+        assert.equal(transcript.value.thread.sessionStatus, "running");
+        assert.equal(transcript.value.thread.latestTurnState, "completed");
+        assert.deepEqual(
+          transcript.value.messages.map((message) => message.text),
+          ["hello from projection"],
+        );
+        assert.deepEqual(transcript.value.page, { beforeCursor: null, hasMore: false });
+        assert.equal(transcript.value.truncated, false);
       }
     }),
   );

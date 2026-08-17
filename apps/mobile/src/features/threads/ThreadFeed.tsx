@@ -94,6 +94,7 @@ import {
   resolveThreadFeedLiveFollow,
   type ThreadFeedLiveFollowEvent,
 } from "./thread-feed-live-follow";
+import { getThreadMessageOriginPresentation } from "./thread-message-origin";
 import {
   collapsedWorkLogHeight,
   ThreadWorkGroupToggle,
@@ -805,6 +806,7 @@ function renderFeedEntry(
     readonly onToggleTurnFold: (turnId: TurnId) => void;
     readonly onPressImage: (uri: string, headers?: Record<string, string>) => void;
     readonly onMarkdownLinkPress: (href: string) => void;
+    readonly onOpenThreadOrigin: (threadId: ThreadId) => void;
     readonly iconSubtleColor: string | import("react-native").ColorValue;
     readonly userBubbleColor: string | import("react-native").ColorValue;
     readonly markdownStyles: MarkdownStyleSets;
@@ -856,6 +858,35 @@ function renderFeedEntry(
 
   if (entry.type === "message") {
     const { message } = entry;
+    if (message.threadCompletion !== undefined && message.origin !== undefined) {
+      const outcome =
+        message.threadCompletion.outcome === "completed"
+          ? "completed"
+          : message.threadCompletion.outcome === "failed"
+            ? "failed"
+            : "was interrupted";
+      return (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open child thread ${message.origin.threadTitle}`}
+          onPress={() => props.onOpenThreadOrigin(message.threadCompletion!.targetThreadId)}
+          className="mb-4 flex-row items-center gap-3 rounded-2xl border border-neutral-200/80 bg-neutral-100/70 px-3 py-3 dark:border-white/[0.08] dark:bg-white/[0.04]"
+        >
+          <View className="size-8 items-center justify-center rounded-full bg-emerald-500/15">
+            <SymbolView name="checkmark" size={16} tintColor="#10b981" type="monochrome" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <Text className="font-t3-medium text-sm" numberOfLines={1}>
+              {message.origin.threadTitle}
+            </Text>
+            <Text className="text-xs text-foreground-muted">Child thread {outcome}</Text>
+          </View>
+          <Text className="font-t3-medium text-xs text-emerald-700 dark:text-emerald-300">
+            Open
+          </Text>
+        </Pressable>
+      );
+    }
     const isUser = message.role === "user";
     const styles = isUser ? markdownStyles.user : markdownStyles.assistant;
     const timestampLabel = formatMessageTime(isUser ? message.createdAt : message.updatedAt);
@@ -879,11 +910,30 @@ function renderFeedEntry(
 
     if (isUser) {
       const enterAnimated = isFreshTimestamp(message.createdAt);
+      const originPresentation =
+        message.origin === undefined
+          ? undefined
+          : getThreadMessageOriginPresentation(message.origin);
       return (
         <Animated.View
           className="mb-5 items-end"
           {...(enterAnimated ? { entering: FadeInUp.duration(220) } : {})}
         >
+          {originPresentation !== undefined ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={originPresentation.accessibilityLabel}
+              onPress={() => props.onOpenThreadOrigin(originPresentation.threadId)}
+              className="mb-1 max-w-full pr-1"
+            >
+              <Text
+                className="text-right font-t3-medium text-xs text-foreground-muted"
+                numberOfLines={1}
+              >
+                {originPresentation.label}
+              </Text>
+            </Pressable>
+          ) : null}
           <View
             className="min-w-0 gap-2 rounded-[20px] px-3.5 py-2.5"
             style={{
@@ -1414,6 +1464,16 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     [props.environmentId, props.threadId, props.workspaceRoot, navigation],
   );
   const markdownStyles = useMarkdownStyles(onMarkdownLinkPress);
+  const onOpenThreadOrigin = useCallback(
+    (sourceThreadId: ThreadId) => {
+      void Haptics.selectionAsync();
+      navigation.navigate("Thread", {
+        environmentId: String(props.environmentId),
+        threadId: String(sourceThreadId),
+      });
+    },
+    [navigation, props.environmentId],
+  );
   const reviewCommentColors = useReviewCommentColors();
   // LegendList does not invalidate visible rows when only the renderItem closure changes.
   // Keep row-local interaction props in extraData so disclosures and copy feedback repaint.
@@ -1804,6 +1864,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         onToggleTurnFold,
         onPressImage,
         onMarkdownLinkPress,
+        onOpenThreadOrigin,
         iconSubtleColor,
         userBubbleColor,
         markdownStyles,
@@ -1825,6 +1886,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       userBubbleMaxWidth,
       onCopyWorkRow,
       onMarkdownLinkPress,
+      onOpenThreadOrigin,
       onPressImage,
       onToggleTurnFold,
       onToggleWorkGroup,

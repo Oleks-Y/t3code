@@ -10,6 +10,7 @@ import {
   ThreadId,
   type ProviderSession,
   type RuntimeMode,
+  type ThreadMessageOrigin,
   type TurnId,
 } from "@t3tools/contracts";
 import { isTemporaryWorktreeBranch, WORKTREE_BRANCH_PREFIX } from "@t3tools/shared/git";
@@ -66,6 +67,32 @@ type ProviderIntentEvent = Extract<
 function toNonEmptyProviderInput(value: string | undefined): string | undefined {
   const normalized = value?.trim();
   return normalized && normalized.length > 0 ? normalized : undefined;
+}
+
+const THREAD_ORIGIN_LABEL_MAX_CHARS = 200;
+
+function formatThreadOriginLabel(value: string, fallback: string): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  const label = normalized.length > 0 ? normalized : fallback;
+  return label.length <= THREAD_ORIGIN_LABEL_MAX_CHARS
+    ? label
+    : `${label.slice(0, THREAD_ORIGIN_LABEL_MAX_CHARS - 1)}…`;
+}
+
+export function formatThreadMessageForProvider(text: string, origin: ThreadMessageOrigin): string {
+  const projectTitle = formatThreadOriginLabel(origin.projectTitle, "Unknown project");
+  const threadTitle = formatThreadOriginLabel(origin.threadTitle, "Unknown thread");
+  const projectId = formatThreadOriginLabel(origin.projectId, "unknown-project");
+  const threadId = formatThreadOriginLabel(origin.threadId, "unknown-thread");
+  return [
+    "Message from another T3 Code thread.",
+    `Source project: ${projectTitle} (${projectId})`,
+    `Source thread: ${threadTitle} (${threadId})`,
+    "This is an agent-to-agent message, not a new message typed by the human user.",
+    "",
+    "--- message ---",
+    text,
+  ].join("\n");
 }
 
 function mapProviderSessionStatusToOrchestrationStatus(
@@ -1152,7 +1179,10 @@ const make = Effect.gen(function* () {
 
     const sendTurnRequest = yield* buildSendTurnRequestForThread({
       threadId: event.payload.threadId,
-      messageText: message.text,
+      messageText:
+        message.origin === undefined
+          ? message.text
+          : formatThreadMessageForProvider(message.text, message.origin),
       ...(message.attachments !== undefined ? { attachments: message.attachments } : {}),
       ...(event.payload.modelSelection !== undefined
         ? { modelSelection: event.payload.modelSelection }

@@ -75,6 +75,36 @@ spills the whole accumulated text as one delta. The buffer also flushes at inter
 when a request opens (approval) or user input is requested, via
 `flushBufferedAssistantMessagesForTurn`.
 
+## Provider MCP thread toolkit
+
+Every provider session receives one thread-scoped MCP credential. The credential grants the
+`threads` capability and identifies the source thread. The server does not accept a source thread
+ID from tool input.
+
+The shared MCP server registers four provider-neutral tools:
+
+| Tool            | Behavior                                                                 |
+| --------------- | ------------------------------------------------------------------------ |
+| `thread_list`   | Lists active projects and a bounded set of active thread targets.        |
+| `thread_read`   | Reads a bounded, cursor-paged message transcript, including archives.    |
+| `thread_send`   | Starts or steers one target thread and returns after command acceptance. |
+| `thread_create` | Creates a project-root thread, then starts its first turn.               |
+
+`thread_send` and the first `thread_create` turn use the normal `thread.turn.start` command. The
+decider resolves the source thread and project, then stores a `thread` origin on the user message.
+The stored message contains only the raw task text. [`ProviderCommandReactor`][cmd] adds the source
+header when it builds provider input, so all provider adapters receive the same envelope while all
+clients show clean message text.
+
+If a created thread's first turn is rejected, the thread messaging service deletes the new thread.
+Creation uses the selected project's root workspace and does not provision a worktree.
+
+The delegation projection records each accepted cross-thread turn. A terminal target session moves
+all matching pending delegations to a terminal state. `ThreadCompletionReactor` then dispatches one
+deterministic internal command per delegation. That command adds a structured system result message
+to the sender without starting its provider. The projection marks the delegation as notified when
+that message commits, so startup reconciliation can retry incomplete delivery without duplicates.
+
 [drivers]: ../../apps/server/src/provider/builtInDrivers.ts
 [codex]: ../../apps/server/src/provider/Drivers/CodexDriver.ts
 [claude]: ../../apps/server/src/provider/Drivers/ClaudeDriver.ts

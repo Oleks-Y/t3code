@@ -448,6 +448,13 @@ describe("orchestration projector", () => {
             messageId: "assistant:msg-1",
             role: "assistant",
             text: "hello",
+            origin: {
+              kind: "thread",
+              threadId: "thread-source",
+              projectId: "project-source",
+              threadTitle: "Source thread",
+              projectTitle: "Source project",
+            },
             turnId: "turn-1",
             streaming: true,
             createdAt: deltaAt,
@@ -486,6 +493,13 @@ describe("orchestration projector", () => {
     expect(message?.text).toBe("hello");
     expect(message?.streaming).toBe(false);
     expect(message?.updatedAt).toBe(completeAt);
+    expect(message?.origin).toEqual({
+      kind: "thread",
+      threadId: "thread-source",
+      projectId: "project-source",
+      threadTitle: "Source thread",
+      projectTitle: "Source project",
+    });
   });
 
   it("prunes reverted turn messages from in-memory thread snapshot", async () => {

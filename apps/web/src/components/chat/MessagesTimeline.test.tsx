@@ -1,4 +1,11 @@
-import { CheckpointRef, EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
+import {
+  CheckpointRef,
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  TurnId,
+} from "@t3tools/contracts";
 import { createRef, type ReactNode, type Ref } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -237,6 +244,76 @@ function buildAssistantTimelineEntry(text: string) {
 }
 
 describe("MessagesTimeline", () => {
+  it("shows thread origin above the user bubble without changing copied text", () => {
+    const entry = buildUserTimelineEntry("Verify the callback.");
+    const markup = renderToStaticMarkup(
+      <MessagesTimeline
+        {...buildProps()}
+        timelineEntries={[
+          {
+            ...entry,
+            message: {
+              ...entry.message,
+              origin: {
+                kind: "thread",
+                threadId: ThreadId.make("thread-source"),
+                projectId: ProjectId.make("project-source"),
+                threadTitle: "Review wallet adapter",
+                projectTitle: "Casino backend",
+              },
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(markup).toContain("From Casino backend / Review wallet adapter");
+    expect(markup).toContain("Verify the callback.");
+    expect(markup).not.toContain("Message from another T3 Code thread");
+  });
+
+  it("renders a child completion as a compact result card", () => {
+    const markup = renderToStaticMarkup(
+      <MessagesTimeline
+        {...buildProps()}
+        timelineEntries={[
+          {
+            id: "entry-child-result",
+            kind: "message",
+            createdAt: MESSAGE_CREATED_AT,
+            message: {
+              id: MessageId.make("message-child-result"),
+              role: "system",
+              text: 'Thread "Review wallet adapter" completed.',
+              turnId: null,
+              createdAt: MESSAGE_CREATED_AT,
+              updatedAt: MESSAGE_CREATED_AT,
+              streaming: false,
+              threadCompletion: {
+                delegationId: MessageId.make("delegation-child-result"),
+                targetMessageId: MessageId.make("message-child-prompt"),
+                targetThreadId: ThreadId.make("thread-child"),
+                outcome: "completed",
+                completedAt: MESSAGE_CREATED_AT,
+              },
+              origin: {
+                kind: "thread",
+                threadId: ThreadId.make("thread-child"),
+                projectId: ProjectId.make("project-child"),
+                threadTitle: "Review wallet adapter",
+                projectTitle: "Casino backend",
+              },
+            },
+          },
+        ]}
+      />,
+    );
+
+    expect(markup).toContain("Review wallet adapter");
+    expect(markup).toContain("Child thread completed");
+    expect(markup).toContain("Open thread");
+  });
+
   it("uses the larger leading inset only when the top fade is enabled", () => {
     const timelineEntries = [buildUserTimelineEntry("Hello")];
 

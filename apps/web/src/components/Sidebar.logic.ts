@@ -123,6 +123,7 @@ export interface ThreadStatusPill {
     | "Monitoring"
     | "Connecting"
     | "Completed"
+    | "Result"
     | "Pending Approval"
     | "Awaiting Input"
     | "Plan Ready";
@@ -142,6 +143,7 @@ const THREAD_STATUS_PRIORITY: Record<ThreadStatusPill["label"], number> = {
   "Plan Ready": 3,
   Monitoring: 2,
   Completed: 1,
+  Result: 1,
 };
 
 type ThreadStatusInput = Pick<
@@ -153,6 +155,7 @@ type ThreadStatusInput = Pick<
   | "latestTurn"
   | "session"
   | "backgroundLiveness"
+  | "latestThreadCompletionAt"
 > & {
   lastVisitedAt?: string | undefined;
 };
@@ -250,12 +253,29 @@ export function useThreadJumpHintVisibility(): {
 }
 
 export function hasUnseenCompletion(thread: ThreadStatusInput): boolean {
-  if (!thread.latestTurn?.completedAt) return false;
-  const completedAt = Date.parse(thread.latestTurn.completedAt);
+  const latestCompletionAt = [
+    thread.latestTurn?.completedAt,
+    thread.latestThreadCompletionAt,
+  ].reduce<string | null>((latest, candidate) => {
+    if (!candidate || Number.isNaN(Date.parse(candidate))) return latest;
+    if (latest === null || Date.parse(candidate) > Date.parse(latest)) return candidate;
+    return latest;
+  }, null);
+  if (latestCompletionAt === null) return false;
+  const completedAt = Date.parse(latestCompletionAt);
   if (Number.isNaN(completedAt)) return false;
   if (!thread.lastVisitedAt) return false;
 
   const lastVisitedAt = Date.parse(thread.lastVisitedAt);
+  if (Number.isNaN(lastVisitedAt)) return true;
+  return completedAt > lastVisitedAt;
+}
+
+export function hasUnseenThreadResult(thread: ThreadStatusInput): boolean {
+  if (!thread.latestThreadCompletionAt || !thread.lastVisitedAt) return false;
+  const completedAt = Date.parse(thread.latestThreadCompletionAt);
+  const lastVisitedAt = Date.parse(thread.lastVisitedAt);
+  if (Number.isNaN(completedAt)) return false;
   if (Number.isNaN(lastVisitedAt)) return true;
   return completedAt > lastVisitedAt;
 }
@@ -710,6 +730,15 @@ export function resolveThreadStatusPill(input: {
       label: "Monitoring",
       colorClass: "text-sky-600 dark:text-sky-300/80",
       dotClass: "bg-sky-500 dark:bg-sky-300/80",
+      pulse: false,
+    };
+  }
+
+  if (hasUnseenThreadResult(thread)) {
+    return {
+      label: "Result",
+      colorClass: "text-emerald-600 dark:text-emerald-300/90",
+      dotClass: "bg-emerald-500 dark:bg-emerald-300/90",
       pulse: false,
     };
   }

@@ -321,6 +321,13 @@ describe("applyThreadDetailEvent", () => {
           messageId: MessageId.make("msg-1"),
           role: "user",
           text: "Hello, world!",
+          origin: {
+            kind: "thread",
+            threadId: ThreadId.make("thread-source"),
+            projectId: ProjectId.make("project-source"),
+            threadTitle: "Source thread",
+            projectTitle: "Source project",
+          },
           turnId: null,
           streaming: false,
           createdAt: "2026-04-01T06:00:00.000Z",
@@ -332,6 +339,13 @@ describe("applyThreadDetailEvent", () => {
       if (result.kind === "updated") {
         expect(result.thread.messages).toHaveLength(1);
         expect(result.thread.messages[0]?.text).toBe("Hello, world!");
+        expect(result.thread.messages[0]?.origin).toEqual({
+          kind: "thread",
+          threadId: ThreadId.make("thread-source"),
+          projectId: ProjectId.make("project-source"),
+          threadTitle: "Source thread",
+          projectTitle: "Source project",
+        });
       }
     });
 
@@ -374,6 +388,41 @@ describe("applyThreadDetailEvent", () => {
       if (result.kind === "updated") {
         expect(result.thread.messages).toHaveLength(1);
         expect(result.thread.messages[0]?.text).toBe("Hello, world!");
+      }
+    });
+
+    it("stores child completion metadata and stamps the source thread", () => {
+      const completedAt = "2026-04-01T06:05:00.000Z";
+      const result = applyThreadDetailEvent(baseThread, {
+        ...baseEventFields,
+        sequence: 7,
+        occurredAt: completedAt,
+        aggregateKind: "thread",
+        aggregateId: ThreadId.make("thread-1"),
+        type: "thread.message-sent",
+        payload: {
+          threadId: ThreadId.make("thread-1"),
+          messageId: MessageId.make("completion-notice"),
+          role: "system",
+          text: 'Thread "Child" completed.',
+          turnId: null,
+          streaming: false,
+          threadCompletion: {
+            delegationId: MessageId.make("delegation-1"),
+            targetMessageId: MessageId.make("target-message-1"),
+            targetThreadId: ThreadId.make("thread-child"),
+            outcome: "completed",
+            completedAt,
+          },
+          createdAt: completedAt,
+          updatedAt: completedAt,
+        },
+      });
+
+      expect(result.kind).toBe("updated");
+      if (result.kind === "updated") {
+        expect(result.thread.latestThreadCompletionAt).toBe(completedAt);
+        expect(result.thread.messages[0]?.threadCompletion?.targetThreadId).toBe("thread-child");
       }
     });
 

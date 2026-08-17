@@ -508,6 +508,10 @@ export function projectEvent(
             role: payload.role,
             text: payload.text,
             ...(payload.attachments !== undefined ? { attachments: payload.attachments } : {}),
+            ...(payload.origin !== undefined ? { origin: payload.origin } : {}),
+            ...(payload.threadCompletion !== undefined
+              ? { threadCompletion: payload.threadCompletion }
+              : {}),
             turnId: payload.turnId,
             streaming: payload.streaming,
             createdAt: payload.createdAt,
@@ -534,6 +538,10 @@ export function projectEvent(
                     ...(message.attachments !== undefined
                       ? { attachments: message.attachments }
                       : {}),
+                    ...(message.origin !== undefined ? { origin: message.origin } : {}),
+                    ...(message.threadCompletion !== undefined
+                      ? { threadCompletion: message.threadCompletion }
+                      : {}),
                   }
                 : entry,
             )
@@ -545,6 +553,9 @@ export function projectEvent(
           threads: updateThread(nextBase.threads, payload.threadId, {
             messages: cappedMessages,
             updatedAt: event.occurredAt,
+            ...(payload.threadCompletion !== undefined
+              ? { latestThreadCompletionAt: payload.threadCompletion.completedAt }
+              : {}),
           }),
         };
       });

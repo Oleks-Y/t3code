@@ -25,6 +25,12 @@ import {
   ModelSelection,
   ProjectId,
   ThreadId,
+  ThreadCompletionNotice,
+  ThreadMessageOrigin,
+  ThreadReadResult,
+  THREAD_READ_MAX_TEXT_CHARS,
+  OrchestrationLatestTurnState,
+  OrchestrationSessionStatus,
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -83,6 +89,8 @@ const ProjectionThreadMessageDbRowSchema = ProjectionThreadMessage.mapFields(
   Struct.assign({
     isStreaming: Schema.Number,
     attachments: Schema.NullOr(Schema.fromJsonString(Schema.Array(ChatAttachment))),
+    origin: Schema.NullOr(Schema.fromJsonString(ThreadMessageOrigin)),
+    threadCompletion: Schema.NullOr(Schema.fromJsonString(ThreadCompletionNotice)),
   }),
 );
 const ProjectionThreadProposedPlanDbRowSchema = ProjectionThreadProposedPlan;
@@ -178,6 +186,15 @@ const ProjectionThreadCheckpointContextThreadRowSchema = Schema.Struct({
   projectId: ProjectId,
   workspaceRoot: Schema.String,
   worktreePath: Schema.NullOr(Schema.String),
+});
+const ProjectionThreadTranscriptContextRowSchema = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  projectId: ProjectId,
+  projectTitle: Schema.String,
+  archivedAt: Schema.NullOr(IsoDateTime),
+  sessionStatus: Schema.NullOr(OrchestrationSessionStatus),
+  latestTurnState: Schema.NullOr(Schema.String),
 });
 const FullThreadDiffContextLookupInput = Schema.Struct({
   threadId: ThreadId,
@@ -435,6 +452,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           title_regeneration_request_id AS "titleRegenerationRequestId",
           title_regeneration_started_at AS "titleRegenerationStartedAt",
           latest_user_message_at AS "latestUserMessageAt",
+          latest_thread_completion_at AS "latestThreadCompletionAt",
           pending_approval_count AS "pendingApprovalCount",
           pending_user_input_count AS "pendingUserInputCount",
           has_actionable_proposed_plan AS "hasActionableProposedPlan",
@@ -471,6 +489,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           title_regeneration_request_id AS "titleRegenerationRequestId",
           title_regeneration_started_at AS "titleRegenerationStartedAt",
           latest_user_message_at AS "latestUserMessageAt",
+          latest_thread_completion_at AS "latestThreadCompletionAt",
           pending_approval_count AS "pendingApprovalCount",
           pending_user_input_count AS "pendingUserInputCount",
           has_actionable_proposed_plan AS "hasActionableProposedPlan",
@@ -509,6 +528,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           title_regeneration_request_id AS "titleRegenerationRequestId",
           title_regeneration_started_at AS "titleRegenerationStartedAt",
           latest_user_message_at AS "latestUserMessageAt",
+          latest_thread_completion_at AS "latestThreadCompletionAt",
           pending_approval_count AS "pendingApprovalCount",
           pending_user_input_count AS "pendingUserInputCount",
           has_actionable_proposed_plan AS "hasActionableProposedPlan",
@@ -532,6 +552,8 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           role,
           text,
           attachments_json AS "attachments",
+          origin_json AS "origin",
+          thread_completion_json AS "threadCompletion",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -951,6 +973,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           title_regeneration_request_id AS "titleRegenerationRequestId",
           title_regeneration_started_at AS "titleRegenerationStartedAt",
           latest_user_message_at AS "latestUserMessageAt",
+          latest_thread_completion_at AS "latestThreadCompletionAt",
           pending_approval_count AS "pendingApprovalCount",
           pending_user_input_count AS "pendingUserInputCount",
           has_actionable_proposed_plan AS "hasActionableProposedPlan",
@@ -961,6 +984,33 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           AND archived_at IS NULL
         LIMIT 1
       `,
+  });
+
+  const getThreadTranscriptContextRow = SqlSchema.findOneOption({
+    Request: ThreadIdLookupInput,
+    Result: ProjectionThreadTranscriptContextRowSchema,
+    execute: ({ threadId }) => sql`
+      SELECT
+        threads.thread_id AS "threadId",
+        threads.title,
+        threads.project_id AS "projectId",
+        projects.title AS "projectTitle",
+        threads.archived_at AS "archivedAt",
+        sessions.status AS "sessionStatus",
+        turns.state AS "latestTurnState"
+      FROM projection_threads AS threads
+      INNER JOIN projection_projects AS projects
+        ON projects.project_id = threads.project_id
+      LEFT JOIN projection_thread_sessions AS sessions
+        ON sessions.thread_id = threads.thread_id
+      LEFT JOIN projection_turns AS turns
+        ON turns.thread_id = threads.thread_id
+        AND turns.turn_id = threads.latest_turn_id
+      WHERE threads.thread_id = ${threadId}
+        AND threads.deleted_at IS NULL
+        AND projects.deleted_at IS NULL
+      LIMIT 1
+    `,
   });
 
   const listThreadMessageRowsByThread = SqlSchema.findAll({
@@ -975,6 +1025,8 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           role,
           text,
           attachments_json AS "attachments",
+          origin_json AS "origin",
+          thread_completion_json AS "threadCompletion",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -1218,6 +1270,8 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           role,
           text,
           attachments_json AS "attachments",
+          origin_json AS "origin",
+          thread_completion_json AS "threadCompletion",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -1560,6 +1614,10 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
                   role: row.role,
                   text: row.text,
                   ...(row.attachments !== null ? { attachments: row.attachments } : {}),
+                  ...(row.origin !== null ? { origin: row.origin } : {}),
+                  ...(row.threadCompletion !== null
+                    ? { threadCompletion: row.threadCompletion }
+                    : {}),
                   turnId: row.turnId,
                   streaming: row.isStreaming === 1,
                   createdAt: row.createdAt,
@@ -1711,6 +1769,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
                 activities: activitiesByThread.get(row.threadId) ?? [],
                 checkpoints: checkpointsByThread.get(row.threadId) ?? [],
                 session: sessionsByThread.get(row.threadId) ?? null,
+                latestThreadCompletionAt: row.latestThreadCompletionAt ?? null,
               }));
 
               const snapshot = {
@@ -2050,6 +2109,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
                       titleRegeneration: mapTitleRegeneration(row),
                       session: sessionByThread.get(row.threadId) ?? null,
                       latestUserMessageAt: row.latestUserMessageAt,
+                      latestThreadCompletionAt: row.latestThreadCompletionAt ?? null,
                       hasPendingApprovals: row.pendingApprovalCount > 0,
                       hasPendingUserInput: row.pendingUserInputCount > 0,
                       hasActionableProposedPlan: row.hasActionableProposedPlan > 0,
@@ -2195,6 +2255,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
                   titleRegeneration: mapTitleRegeneration(row),
                   session: sessionByThread.get(row.threadId) ?? null,
                   latestUserMessageAt: row.latestUserMessageAt,
+                  latestThreadCompletionAt: row.latestThreadCompletionAt ?? null,
                   hasPendingApprovals: row.pendingApprovalCount > 0,
                   hasPendingUserInput: row.pendingUserInputCount > 0,
                   hasActionableProposedPlan: row.hasActionableProposedPlan > 0,
@@ -2474,6 +2535,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
         titleRegeneration: mapTitleRegeneration(threadRow.value),
         session: Option.isSome(sessionRow) ? mapSessionRow(sessionRow.value) : null,
         latestUserMessageAt: threadRow.value.latestUserMessageAt,
+        latestThreadCompletionAt: threadRow.value.latestThreadCompletionAt ?? null,
         hasPendingApprovals: threadRow.value.pendingApprovalCount > 0,
         hasPendingUserInput: threadRow.value.pendingUserInputCount > 0,
         hasActionableProposedPlan: threadRow.value.hasActionableProposedPlan > 0,
@@ -2615,19 +2677,18 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
         titleRegeneration: mapTitleRegeneration(threadRow.value),
         deletedAt: null,
         messages: messageRows.map((row) => {
-          const message = {
+          return {
             id: row.messageId,
             role: row.role,
             text: row.text,
+            ...(row.attachments !== null ? { attachments: row.attachments } : {}),
+            ...(row.origin !== null ? { origin: row.origin } : {}),
+            ...(row.threadCompletion !== null ? { threadCompletion: row.threadCompletion } : {}),
             turnId: row.turnId,
             streaming: row.isStreaming === 1,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
           };
-          if (row.attachments !== null) {
-            return Object.assign(message, { attachments: row.attachments });
-          }
-          return message;
         }),
         proposedPlans: proposedPlanRows.map(mapProposedPlanRow),
         activities: selectedActivityRows.map((row) => {
@@ -2655,6 +2716,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           completedAt: row.completedAt,
         })),
         session: Option.isSome(sessionRow) ? mapSessionRow(sessionRow.value) : null,
+        latestThreadCompletionAt: threadRow.value.latestThreadCompletionAt ?? null,
       };
 
       return Option.some(
@@ -2811,6 +2873,159 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
         ),
       );
 
+  const getThreadTranscriptPage: ProjectionSnapshotQueryShape["getThreadTranscriptPage"] = (
+    threadId,
+    turnLimit,
+    beforeCursor,
+  ) =>
+    sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const context = yield* getThreadTranscriptContextRow({ threadId }).pipe(
+            Effect.mapError(
+              toPersistenceSqlOrDecodeError(
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:getThread:query",
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:getThread:decodeRow",
+              ),
+            ),
+          );
+          if (Option.isNone(context)) {
+            return Option.none<ThreadReadResult>();
+          }
+
+          const decodedCursor =
+            beforeCursor === undefined ? null : decodeThreadDetailPageCursor(beforeCursor);
+          const cursor = decodedCursor?.threadId === threadId ? decodedCursor : null;
+          const windowRows = yield* listTurnWindowRows({
+            threadId,
+            beforeAnchorAt: cursor?.beforeAnchorAt ?? ANCHOR_UNBOUNDED,
+            beforeTurnKey: cursor?.beforeTurnId ?? "",
+            userTurnLimit: turnLimit,
+            maxRawTurns: THREAD_DETAIL_MAX_RAW_TURNS_PER_PAGE,
+          }).pipe(
+            Effect.mapError(
+              toPersistenceSqlOrDecodeError(
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:listTurnWindow:query",
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:listTurnWindow:decodeRows",
+              ),
+            ),
+          );
+          const oldest = windowRows[0];
+          const bounds: ThreadDetailBounds | undefined =
+            oldest === undefined && cursor === null
+              ? undefined
+              : {
+                  minAnchorAt: oldest?.anchorAt ?? "",
+                  minTurnKey: oldest?.turnKey ?? "",
+                  beforeAnchorAt: cursor?.beforeAnchorAt ?? ANCHOR_UNBOUNDED,
+                  beforeTurnKey: cursor?.beforeTurnId ?? "",
+                };
+          const emptyBounds =
+            oldest === undefined && cursor !== null
+              ? { minAnchorAt: "", minTurnKey: "", beforeAnchorAt: "", beforeTurnKey: "" }
+              : undefined;
+          const rows = yield* (
+            bounds === undefined
+              ? listThreadMessageRowsByThread({ threadId })
+              : listThreadMessageRowsByThreadWindow({ threadId, ...(emptyBounds ?? bounds) })
+          ).pipe(
+            Effect.mapError(
+              toPersistenceSqlOrDecodeError(
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:listMessages:query",
+                "ProjectionSnapshotQuery.getThreadTranscriptPage:listMessages:decodeRows",
+              ),
+            ),
+          );
+          const hasMore =
+            oldest !== undefined &&
+            (yield* listTurnWindowRows({
+              threadId,
+              beforeAnchorAt: oldest.anchorAt,
+              beforeTurnKey: oldest.turnKey,
+              userTurnLimit: 1,
+              maxRawTurns: 1,
+            }).pipe(
+              Effect.mapError(
+                toPersistenceSqlOrDecodeError(
+                  "ProjectionSnapshotQuery.getThreadTranscriptPage:probeOlder:query",
+                  "ProjectionSnapshotQuery.getThreadTranscriptPage:probeOlder:decodeRows",
+                ),
+              ),
+            )).length > 0;
+
+          let remainingChars = THREAD_READ_MAX_TEXT_CHARS;
+          let truncated = false;
+          const messages = [] as ThreadReadResult["messages"][number][];
+          for (const row of [...rows].reverse()) {
+            if (remainingChars <= 0) {
+              truncated = true;
+              continue;
+            }
+            const text =
+              row.text.length <= remainingChars
+                ? row.text
+                : row.text.slice(row.text.length - remainingChars);
+            if (text.length !== row.text.length) {
+              truncated = true;
+            }
+            remainingChars -= text.length;
+            messages.push({
+              id: row.messageId,
+              role: row.role,
+              text,
+              ...(row.attachments !== null ? { attachments: row.attachments } : {}),
+              ...(row.origin !== null ? { origin: row.origin } : {}),
+              ...(row.threadCompletion !== null ? { threadCompletion: row.threadCompletion } : {}),
+              createdAt: row.createdAt,
+              updatedAt: row.updatedAt,
+            });
+          }
+          messages.reverse();
+
+          const rawTurnState = context.value.latestTurnState;
+          const latestTurnState: OrchestrationLatestTurnState | null =
+            rawTurnState === "running" ||
+            rawTurnState === "interrupted" ||
+            rawTurnState === "completed" ||
+            rawTurnState === "error"
+              ? rawTurnState
+              : null;
+          return Option.some({
+            thread: {
+              id: context.value.threadId,
+              title: context.value.title,
+              projectId: context.value.projectId,
+              projectTitle: context.value.projectTitle,
+              archived: context.value.archivedAt !== null,
+              sessionStatus: context.value.sessionStatus,
+              latestTurnState,
+            },
+            messages,
+            page: {
+              beforeCursor:
+                hasMore && oldest !== undefined
+                  ? encodeThreadDetailPageCursor({
+                      threadId,
+                      beforeAnchorAt: oldest.anchorAt,
+                      beforeTurnId: oldest.turnKey,
+                    })
+                  : null,
+              hasMore,
+            },
+            truncated,
+          } satisfies ThreadReadResult);
+        }),
+      )
+      .pipe(
+        Effect.mapError((error) =>
+          isPersistenceError(error)
+            ? error
+            : toPersistenceSqlError("ProjectionSnapshotQuery.getThreadTranscriptPage:transaction")(
+                error,
+              ),
+        ),
+      );
+
   return {
     getCommandReadModel,
     getSnapshot,
@@ -2827,6 +3042,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
     getThreadShellById,
     getThreadDetailById,
     getThreadDetailSnapshot,
+    getThreadTranscriptPage,
   } satisfies ProjectionSnapshotQueryShape;
 });
 

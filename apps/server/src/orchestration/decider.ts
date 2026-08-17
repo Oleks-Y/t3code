@@ -924,13 +924,45 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
     }
 
     case "thread.turn.start": {
-      const targetThread = yield* requireThread({
+      const targetThread = yield* requireThreadNotArchived({
         readModel,
         command,
         threadId: command.threadId,
       });
+      if (targetThread.deletedAt !== null) {
+        return yield* new OrchestrationCommandInvariantError({
+          commandType: command.type,
+          detail: `Thread '${command.threadId}' is deleted and cannot handle command '${command.type}'.`,
+        });
+      }
+      const sourceMessageThread = command.sourceThreadId
+        ? yield* requireThreadNotArchived({
+            readModel,
+            command,
+            threadId: command.sourceThreadId,
+          })
+        : null;
+      if (sourceMessageThread !== null && sourceMessageThread.deletedAt !== null) {
+        return yield* new OrchestrationCommandInvariantError({
+          commandType: command.type,
+          detail: `Source thread '${sourceMessageThread.id}' is deleted and cannot send messages.`,
+        });
+      }
+      if (sourceMessageThread?.id === targetThread.id) {
+        return yield* new OrchestrationCommandInvariantError({
+          commandType: command.type,
+          detail: `Thread '${targetThread.id}' cannot send a message to itself.`,
+        });
+      }
+      const sourceMessageProject = sourceMessageThread
+        ? yield* requireProject({
+            readModel,
+            command,
+            projectId: sourceMessageThread.projectId,
+          })
+        : null;
       const sourceProposedPlan = command.sourceProposedPlan;
-      const sourceThread = sourceProposedPlan
+      const sourcePlanThread = sourceProposedPlan
         ? yield* requireThread({
             readModel,
             command,
@@ -938,8 +970,8 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
           })
         : null;
       const sourcePlan =
-        sourceProposedPlan && sourceThread
-          ? sourceThread.proposedPlans.find((entry) => entry.id === sourceProposedPlan.planId)
+        sourceProposedPlan && sourcePlanThread
+          ? sourcePlanThread.proposedPlans.find((entry) => entry.id === sourceProposedPlan.planId)
           : null;
       if (sourceProposedPlan && !sourcePlan) {
         return yield* new OrchestrationCommandInvariantError({
@@ -947,10 +979,10 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
           detail: `Proposed plan '${sourceProposedPlan.planId}' does not exist on thread '${sourceProposedPlan.threadId}'.`,
         });
       }
-      if (sourceThread && sourceThread.projectId !== targetThread.projectId) {
+      if (sourcePlanThread && sourcePlanThread.projectId !== targetThread.projectId) {
         return yield* new OrchestrationCommandInvariantError({
           commandType: command.type,
-          detail: `Proposed plan '${sourceProposedPlan?.planId}' belongs to thread '${sourceThread.id}' in a different project.`,
+          detail: `Proposed plan '${sourceProposedPlan?.planId}' belongs to thread '${sourcePlanThread.id}' in a different project.`,
         });
       }
       const userMessageEvent: Omit<OrchestrationEvent, "sequence"> = {
@@ -967,6 +999,17 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
           role: "user",
           text: command.message.text,
           attachments: command.message.attachments,
+          ...(sourceMessageThread && sourceMessageProject
+            ? {
+                origin: {
+                  kind: "thread" as const,
+                  threadId: sourceMessageThread.id,
+                  projectId: sourceMessageProject.id,
+                  threadTitle: sourceMessageThread.title,
+                  projectTitle: sourceMessageProject.title,
+                },
+              }
+            : {}),
           turnId: null,
           streaming: false,
           createdAt: command.createdAt,
@@ -1056,6 +1099,114 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
           createdAt: command.createdAt,
         },
       };
+    }
+
+    case "thread.delegation.notify": {
+      const sourceThread = yield* requireThread({
+        readModel,
+        command,
+        threadId: command.threadId,
+      });
+      const targetThread = yield* requireThread({
+        readModel,
+        command,
+        threadId: command.targetThreadId,
+      });
+      if (sourceThread.deletedAt !== null || targetThread.deletedAt !== null) {
+        return yield* new OrchestrationCommandInvariantError({
+          commandType: command.type,
+          detail: "Deleted threads cannot receive delegation completion notices.",
+        });
+      }
+      const targetProject = yield* requireProject({
+        readModel,
+        command,
+        projectId: targetThread.projectId,
+      });
+      if (targetProject.deletedAt !== null) {
+        return yield* new OrchestrationCommandInvariantError({
+          commandType: command.type,
+          detail: "A delegation target in a deleted project cannot be opened.",
+        });
+      }
+
+      const label =
+        command.outcome === "completed"
+          ? "completed"
+          : command.outcome === "failed"
+            ? "failed"
+            : "was interrupted";
+      const messageEvent: Omit<OrchestrationEvent, "sequence"> = {
+        ...(yield* withEventBase({
+          aggregateKind: "thread",
+          aggregateId: sourceThread.id,
+          occurredAt: command.createdAt,
+          commandId: command.commandId,
+        })),
+        type: "thread.message-sent",
+        payload: {
+          threadId: sourceThread.id,
+          messageId: command.messageId,
+          role: "system",
+          text: `Thread "${targetThread.title}" ${label}. Use thread_read to inspect the result.`,
+          origin: {
+            kind: "thread",
+            threadId: targetThread.id,
+            projectId: targetProject.id,
+            threadTitle: targetThread.title,
+            projectTitle: targetProject.title,
+          },
+          threadCompletion: {
+            delegationId: command.delegationId,
+            targetMessageId: command.targetMessageId,
+            targetThreadId: command.targetThreadId,
+            outcome: command.outcome,
+            completedAt: command.completedAt,
+          },
+          turnId: null,
+          streaming: false,
+          createdAt: command.createdAt,
+          updatedAt: command.createdAt,
+        },
+      };
+
+      if (sourceThread.archivedAt !== null) {
+        return messageEvent;
+      }
+      const lifecycleEvents: Array<Omit<OrchestrationEvent, "sequence">> = [];
+      if (sourceThread.settledOverride !== null) {
+        lifecycleEvents.push({
+          ...(yield* withEventBase({
+            aggregateKind: "thread",
+            aggregateId: sourceThread.id,
+            occurredAt: command.createdAt,
+            commandId: command.commandId,
+          })),
+          type: "thread.unsettled",
+          payload: {
+            threadId: sourceThread.id,
+            reason: "activity",
+            updatedAt: command.createdAt,
+          },
+        });
+      }
+      if (sourceThread.snoozedUntil != null) {
+        lifecycleEvents.push({
+          ...(yield* withEventBase({
+            aggregateKind: "thread",
+            aggregateId: sourceThread.id,
+            occurredAt: command.createdAt,
+            commandId: command.commandId,
+          })),
+          type: "thread.unsnoozed",
+          payload: {
+            threadId: sourceThread.id,
+            reason: "activity",
+            updatedAt: command.createdAt,
+          },
+        });
+      }
+      return [...lifecycleEvents, messageEvent];
     }
 
     case "thread.approval.respond": {
